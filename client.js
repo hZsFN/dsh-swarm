@@ -2675,6 +2675,7 @@ var SWARM_CSS = `
 .dsh-swarm-section {
   display: flex;
   flex-direction: column;
+  flex: 0 0 auto;
   gap: 8px;
 }
 
@@ -2712,6 +2713,11 @@ var SWARM_CSS = `
   position: relative;
   display: flex;
   flex-direction: column;
+  /* The card lives inside a scrollable flex column and must not shrink: with
+     the default flex-shrink it collapsed to a few pixels in short viewports and
+     overflow:hidden then clipped the goal title, goal line, progress bar and
+     counter away, leaving only the eyebrow visible. */
+  flex: 0 0 auto;
   gap: 8px;
   padding: 12px 14px;
   border-radius: var(--dsw-radius-md);
