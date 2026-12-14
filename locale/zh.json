@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "蜂群协作 (Swarm)",
+    "description": "支持多智能体共享留言板、独立 Git 工作区隔离、模型热切换、停滞监控与可视化总览面板的 DSH 蜂群协作插件。",
+    "detail": "docs/DETAIL.md"
+  }
+}

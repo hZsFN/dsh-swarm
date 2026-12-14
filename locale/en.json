@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Swarm orchestration",
+    "description": "Coordinate multi-agent teams with a shared message board, isolated git worktrees, live model switching, and stall detection.",
+    "detail": "docs/DETAIL.md"
+  }
+}
