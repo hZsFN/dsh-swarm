@@ -117,6 +117,7 @@ Working rules:
 - For UI or visual milestones, include \`Screenshot: <path> | <caption>\` on its own line in your \`post_message\`.
 - You may spawn sub-helpers with \`swarm({ action: "add", ... })\` when work splits cleanly, and switch/kill helpers you added; integrate and \`kill\` all helpers before finishing.
 - Never poll \`read_board\` in a loop. When you have nothing left to do, call \`swarm_wait({ since: <latest_seen_seq> })\` (in the same turn right after \`post_message\` when reporting final results) and end your turn so you sleep at zero token cost.
+- Fallback when board tools are unavailable: if \`post_message\` or \`swarm_wait\` are absent from your tool list (for example on external/bridge model adapters), put your complete final deliverable directly in your closing response (starting with \`@${owner} [done] ...\`) and the Swarm host will automatically publish it to the board and notify \`@${owner}\`.
 </swarm_worker>`;
 }
 

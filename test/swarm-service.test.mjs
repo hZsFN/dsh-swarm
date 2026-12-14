@@ -584,3 +584,177 @@ test('SwarmService full Host integration: /swarm command, tools, permissions, fo
     await fs.rm(outsideDir, { recursive: true, force: true })
   }
 })
+
+test('D1 + D2 regression: external-bridge worker closing output auto-bridges to board, deduplicates subagent/end, preserves tool-users, and avoids false watchdog wakeups', async () => {
+  const baseCwd = await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-swarm-d1-cwd-'))
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-swarm-d1-data-'))
+
+  const ctx = createMockContext(baseCwd)
+  const rootAgent = createMockAgent('root-1', { cwd: baseCwd })
+  ctx._agents.set('root-1', rootAgent)
+
+  const service = new SwarmService(ctx, {
+    dataDir,
+    autoStallWatchdog: false,
+  })
+  const initSym = Object.getOwnPropertySymbols(SwarmService.prototype).find((s) => s.description === 'cordis.init')
+    || Symbol.for('cordis.init')
+  await service[initSym]()
+
+  try {
+    const swarmCmd = ctx._commands.get('swarm')
+    await swarmCmd.handler({
+      agent: rootAgent,
+      rawInput: 'Run 3 workers on external bridge adapter',
+      attachments: [],
+      signal: new AbortController().signal,
+    })
+
+    const swarmTool = ctx._tools.get('swarm')
+    const postTool = ctx._tools.get('post_message')
+    const readTool = ctx._tools.get('read_board')
+    const promptHook = ctx._prompts.get('dsh-swarm:role')
+    const execFor = (agent) => ({ agent, signal: new AbortController().signal, concludeTurn: () => {} })
+
+    // Spawn bee-alpha (completes via activation.result without board tools),
+    // bee-beta (completes via BOTH subagent/end + activation.result -> must dedup!),
+    // and bee-native (calls post_message normally -> must NOT double-post [closing]).
+    await swarmTool.execute({ action: 'add', name: 'bee-alpha', brief: 'Sum primes under 100' }, execFor(rootAgent))
+    await swarmTool.execute({ action: 'add', name: 'bee-beta', brief: 'Count top-level items' }, execFor(rootAgent))
+    await swarmTool.execute({ action: 'add', name: 'bee-native', brief: 'Native DSH worker' }, execFor(rootAgent))
+
+    const alphaAct = ctx._activations[0]
+    const betaAct = ctx._activations[1]
+    const nativeAct = ctx._activations[2]
+    const alphaAgent = ctx._agents.get(alphaAct.childId)
+    const nativeAgent = ctx._agents.get(nativeAct.childId)
+
+    // Verify worker system prompt & spawn brief include tool-unavailable fallback guidance
+    assert.match(promptHook.text({ agent: alphaAgent }), /post_message.*absent|Fallback when board tools are unavailable/i)
+    assert.match(alphaAct.spec.prompt[0].text, /If board tools.*absent/i)
+
+    // 1. bee-alpha completes WITHOUT calling post_message -> closing output auto-bridges to board & wakes coordinator!
+    rootAgent.status = 'idle'
+    alphaAgent.status = 'idle'
+    const followupsBefore = rootAgent._followups.length
+    alphaAct.resolveResult({
+      stopReason: 'completed',
+      output: [{ type: 'text', text: 'Prime sum under 100 is 1060.' }],
+    })
+    await new Promise((r) => setTimeout(r, 40))
+
+    const board1 = await readTool.execute({ since: 0 }, execFor(rootAgent))
+    const alphaBridged = board1.posts.filter((p) => p.author === 'bee-alpha')
+    assert.equal(alphaBridged.length, 1, 'bee-alpha closing output must be bridged once')
+    assert.match(alphaBridged[0].body, /@coordinator/)
+    assert.match(alphaBridged[0].body, /\[closing\]/)
+    assert.match(alphaBridged[0].body, /1060/)
+    assert.ok(rootAgent._followups.length > followupsBefore, 'coordinator should be woken by bridged closing post')
+
+    const alphaSnap = (await service.getApiState('root-1')).swarm.members['bee-alpha']
+    assert.equal(alphaSnap.lastStopReason, 'completed')
+    assert.equal(alphaSnap.lastSettledSeq, alphaBridged[0].seq)
+    assert.ok(alphaSnap.lastSettledAt)
+    assert.ok(alphaSnap.lastActivityAt)
+    assert.equal(alphaSnap.state, 'waiting')
+
+    // 2. bee-beta fires subagent/end WITH lastAssistantMessage AND THEN activation.result -> MUST deduplicate!
+    ctx._agents.get(betaAct.childId).status = 'idle'
+    ctx.emit('subagent/end', {
+      id: betaAct.childId,
+      runId: betaAct.runId,
+      stopReason: 'completed',
+      lastAssistantMessage: [{ type: 'text', text: 'Top-level count is 68.' }],
+    })
+    betaAct.resolveResult({
+      stopReason: 'completed',
+      output: [{ type: 'text', text: 'Top-level count is 68.' }],
+    })
+    await new Promise((r) => setTimeout(r, 40))
+
+    const board2 = await readTool.execute({ since: 0 }, execFor(rootAgent))
+    const betaBridged = board2.posts.filter((p) => p.author === 'bee-beta')
+    assert.equal(betaBridged.length, 1, 'subagent/end + activation.result must deduplicate to 1 bridged post')
+    assert.match(betaBridged[0].body, /68/)
+
+    // 3. bee-native calls post_message normally -> settlement MUST NOT append duplicate [closing] post
+    await postTool.execute({ text: '@coordinator [done] Native report.' }, execFor(nativeAgent))
+    nativeAgent.status = 'idle'
+    nativeAct.resolveResult({
+      stopReason: 'completed',
+      output: [{ type: 'text', text: 'All done on my end.' }],
+    })
+    await new Promise((r) => setTimeout(r, 40))
+
+    const board3 = await readTool.execute({ since: 0 }, execFor(rootAgent))
+    const nativePosts = board3.posts.filter((p) => p.author === 'bee-native')
+    assert.equal(nativePosts.length, 1, 'tool-using worker must not get duplicate [closing] post')
+    assert.doesNotMatch(nativePosts[0].body, /\[closing\]/)
+
+    // 4. Cold-resume turn 2 for bee-alpha: coordinator mentions @bee-alpha, then bee-alpha settles via subagent/end
+    await postTool.execute({ text: '@bee-alpha double-check prime 97' }, execFor(rootAgent))
+    ctx.emit('subagent/end', {
+      id: alphaAct.childId,
+      runId: 'run-alpha-turn-2',
+      stopReason: 'completed',
+      lastAssistantMessage: [{ type: 'text', text: 'Confirmed 97 is included.' }],
+    })
+    await new Promise((r) => setTimeout(r, 40))
+
+    const board4 = await readTool.execute({ since: 0 }, execFor(rootAgent))
+    const alphaPostsTurn2 = board4.posts.filter((p) => p.author === 'bee-alpha')
+    assert.equal(alphaPostsTurn2.length, 2, 'cold-resume turn 2 should also auto-bridge closing output')
+    assert.match(alphaPostsTurn2[1].body, /97/)
+
+    // 5. D2 manual checkStall via HTTP API: completed workers must NOT be falsely flagged as unanswered_mention!
+    ctx.emit('agent/status', { agent: rootAgent, status: 'idle' })
+    const stallCheck = await service.executeApiAction({ sessionId: 'root-1', op: 'checkStall' })
+    assert.notEqual(stallCheck.target, 'bee-alpha')
+    assert.notEqual(stallCheck.target, 'bee-beta')
+    assert.notEqual(stallCheck.target, 'bee-native')
+
+    // 6. Regression: a closing output that @-mentions a live *sibling* worker
+    // instead of the coordinator must still be prefixed with @coordinator.
+    // Previously any live mention suppressed the prefix, so the coordinator
+    // silently missed the deliverable.
+    await postTool.execute({ text: '@bee-alpha cross-check the totals with beta' }, execFor(rootAgent))
+    ctx.emit('subagent/end', {
+      id: alphaAct.childId,
+      runId: 'run-alpha-turn-3',
+      stopReason: 'completed',
+      lastAssistantMessage: [{ type: 'text', text: '@bee-beta please cross-check the totals.' }],
+    })
+    await new Promise((r) => setTimeout(r, 40))
+
+    const board5 = await readTool.execute({ since: 0 }, execFor(rootAgent))
+    const alphaTurn3 = board5.posts.filter((p) => p.author === 'bee-alpha')
+    assert.equal(alphaTurn3.length, 3, 'sibling-mentioned closing output must still be bridged')
+    assert.match(alphaTurn3[2].body, /^@coordinator /, 'bridged post must address the coordinator')
+    assert.match(alphaTurn3[2].body, /@bee-beta/, 'original sibling mention must be preserved')
+    assert.match(alphaTurn3[2].body, /\[closing\]/)
+
+    // 7. A closing output that already addresses the coordinator must not be
+    // double-prefixed.
+    await postTool.execute({ text: '@bee-alpha confirm 97 once more' }, execFor(rootAgent))
+    ctx.emit('subagent/end', {
+      id: alphaAct.childId,
+      runId: 'run-alpha-turn-4',
+      stopReason: 'completed',
+      lastAssistantMessage: [{ type: 'text', text: '@coordinator [done] 97 verified again.' }],
+    })
+    await new Promise((r) => setTimeout(r, 40))
+
+    const board6 = await readTool.execute({ since: 0 }, execFor(rootAgent))
+    const alphaTurn4 = board6.posts.filter((p) => p.author === 'bee-alpha')
+    assert.equal(alphaTurn4.length, 4)
+    assert.equal(
+      (alphaTurn4[3].body.match(/@coordinator/g) || []).length,
+      1,
+      'coordinator mention must not be duplicated',
+    )
+  } finally {
+    ctx.disposeAll()
+    await fs.rm(baseCwd, { recursive: true, force: true })
+    await fs.rm(dataDir, { recursive: true, force: true })
+  }
+})

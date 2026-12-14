@@ -337,3 +337,112 @@ test('StallWatchdog diagnoses stalls, deduplicates alerts (every 3 ticks, max 3)
     await fs.rm(dir, { recursive: true, force: true })
   }
 })
+
+test('D2 regression: SwarmStore activity/settlement fields and watchdog quiet-window + bee-gamma completed-worker skip', async () => {
+  const dir = await makeTempDir('dsh-swarm-d2-')
+  try {
+    const store = new SwarmStore(dir)
+    const state = store.createInitialState({ rootSessionId: 'root-d2', title: 'D2 Watchdog Test', baseCwd: dir })
+    assert.equal(state.members.coordinator.lastActivityAt, null)
+    assert.equal(state.members.coordinator.lastSettledAt, null)
+    assert.equal(state.members.coordinator.lastSettledSeq, null)
+    assert.equal(state.members.coordinator.lastStopReason, null)
+
+    // Legacy state.json without new fields must normalize cleanly on loadSwarm
+    const legacyState = JSON.parse(JSON.stringify(state))
+    delete legacyState.members.coordinator.lastActivityAt
+    delete legacyState.members.coordinator.lastSettledAt
+    delete legacyState.members.coordinator.lastSettledSeq
+    delete legacyState.members.coordinator.lastStopReason
+    await fs.mkdir(path.join(dir, 'root-d2'), { recursive: true })
+    await fs.writeFile(path.join(dir, 'root-d2', 'state.json'), JSON.stringify(legacyState), 'utf8')
+
+    const loaded = await store.loadSwarm('root-d2')
+    assert.equal(loaded.members.coordinator.lastActivityAt, null)
+    assert.equal(loaded.members.coordinator.lastSettledAt, null)
+    assert.equal(loaded.members.coordinator.lastSettledSeq, null)
+    assert.equal(loaded.members.coordinator.lastStopReason, null)
+
+    const snap = store.getStateSnapshot(loaded)
+    assert.equal(snap.members.coordinator.lastStopReason, null)
+
+    // Exact bee-gamma reproduction:
+    // bee-gamma received brief #2 at T0, completed without calling post_message (lastPostSeq: null),
+    // settled cleanly at T0 + 10s (lastStopReason: 'completed', lastSettledSeq: 2, state: 'stopped').
+    const t0 = Date.parse('2026-12-14T14:00:00.000Z')
+    const tSettled = t0 + 10_000
+    const tWithinQuiet = tSettled + 20_000
+    const tAfterQuiet = tSettled + 120_000
+
+    loaded.members.coordinator.state = 'waiting'
+    loaded.members.coordinator.lastReadSeq = 2
+    loaded.members.coordinator.lastPostSeq = 2
+    addMemberToState(loaded, {
+      name: 'bee-gamma',
+      state: 'stopped',
+      lastPostSeq: null,
+    })
+    loaded.members['bee-gamma'].lastActivityAt = new Date(tSettled).toISOString()
+    loaded.members['bee-gamma'].lastSettledAt = new Date(tSettled).toISOString()
+    loaded.members['bee-gamma'].lastSettledSeq = 2
+    loaded.members['bee-gamma'].lastStopReason = 'completed'
+    loaded.latestSeq = 2
+
+    const posts = [
+      {
+        seq: 2,
+        ts: new Date(t0).toISOString(),
+        author: 'coordinator',
+        channel: 'main',
+        body: '@bee-gamma Write a 4-line poem',
+        mentions: ['bee-gamma'],
+        all: false,
+      },
+    ]
+
+    // 1. Within minQuietMs (60s): returns stalled=false, reason='recent-activity'
+    const quietDiag = diagnoseStall(loaded, posts, { minQuietMs: 60_000, now: tWithinQuiet })
+    assert.equal(quietDiag.stalled, false)
+    assert.equal(quietDiag.reason, 'recent-activity')
+
+    // 2. After minQuietMs: MUST NOT target bee-gamma as unanswered_mention!
+    const afterQuietDiag = diagnoseStall(loaded, posts, { minQuietMs: 60_000, now: tAfterQuiet })
+    assert.notEqual(afterQuietDiag.target, 'bee-gamma', 'finished bee-gamma must never be falsely re-poked')
+    assert.notEqual(afterQuietDiag.kind, 'unanswered_mention')
+    assert.equal(afterQuietDiag.target, 'coordinator')
+
+    // 3. If a NEW @bee-gamma mention arrives AFTER settlement (#5 at tAfterQuiet), genuinely unanswered mention IS caught!
+    const tNewMention = tAfterQuiet + 5_000
+    posts.push({
+      seq: 5,
+      ts: new Date(tNewMention).toISOString(),
+      author: 'coordinator',
+      channel: 'main',
+      body: '@bee-gamma Please revise stanza 2',
+      mentions: ['bee-gamma'],
+      all: false,
+    })
+    loaded.latestSeq = 5
+    loaded.members.coordinator.lastReadSeq = 5
+    loaded.members.coordinator.lastPostSeq = 5
+
+    const newMentionDiag = diagnoseStall(loaded, posts, { minQuietMs: 60_000, now: tNewMention + 90_000 })
+    assert.equal(newMentionDiag.stalled, true)
+    assert.equal(newMentionDiag.kind, 'unanswered_mention')
+    assert.equal(newMentionDiag.target, 'bee-gamma')
+    assert.equal(newMentionDiag.seq, 5)
+
+    // 4. StallWatchdog respects minQuietMs and custom now clock
+    const alerts = []
+    const wd = new StallWatchdog({
+      getActiveSwarms: () => [{ state: loaded, recentPosts: posts }],
+      onAlert: async (_s, diag) => alerts.push(diag),
+      minQuietMs: 60_000,
+      now: () => tWithinQuiet,
+    })
+    await wd.checkOnce()
+    assert.equal(alerts.length, 0, 'watchdog should stay silent inside minQuietMs')
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true })
+  }
+})

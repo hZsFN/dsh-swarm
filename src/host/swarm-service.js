@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { DEFAULT_CONFIG, Config, resolveConfig, resolveDataDir } from '../shared/config.js';
 import { SwarmError, SWARM_ERROR_CODES } from '../shared/errors.js';
-import { validateChannelName, validateWorkerName } from '../shared/validation.js';
+import { matchesWorkerMention, parseMentions, validateChannelName, validateWorkerName } from '../shared/validation.js';
 import { BoardRouter, buildStatusSummary } from './board-router.js';
 import { registerSwarmCommands } from './commands.js';
 import { registerSwarmHttpApi } from './http-api.js';
@@ -90,6 +90,54 @@ function extractTextFromBlocks(content) {
     .map((b) => b.text)
     .join('\n')
     .trim();
+}
+
+/**
+ * Extract plain closing response text from DSH activation output or `lastAssistantMessage`.
+ */
+function extractClosingOutputText(payload) {
+  if (!payload) return '';
+  if (typeof payload === 'string') return payload.trim();
+  if (Array.isArray(payload)) return extractTextFromBlocks(payload);
+  if (typeof payload === 'object') {
+    if (Array.isArray(payload.content)) return extractTextFromBlocks(payload.content);
+    if (typeof payload.text === 'string') return payload.text.trim();
+    if (typeof payload.content === 'string') return payload.content.trim();
+  }
+  return '';
+}
+
+/**
+ * True when `text` already reaches `targetParent` — by naming it directly,
+ * through one of its worker aliases (group names), or with `@all`.
+ *
+ * Channels deliberately do not count: the parent is not guaranteed to be
+ * subscribed to whichever channel the worker happened to mention, so tagging
+ * `@#some-channel` must not be treated as "the parent will see this".
+ */
+function mentionsTargetParent(text, targetParent, swarm) {
+  if (!targetParent) return true;
+  const { mentions, all } = parseMentions(text);
+  if (all) return true;
+  const parent = swarm?.members?.[targetParent];
+  return mentions.some(
+    (token) => token === targetParent || (parent && matchesWorkerMention(parent, token)),
+  );
+}
+
+/**
+ * Format an auto-bridged worker closing output so its parent is always woken.
+ *
+ * A worker that tags some *other* live member is not enough: the parent must be
+ * reachable from this post, otherwise the deliverable is silently lost. The
+ * `@parent` prefix is therefore added unless the parent itself is mentioned.
+ */
+function formatBridgedClosingBody(closingText, targetParent, swarm, _selfName) {
+  const trimmed = String(closingText || '').trim();
+  if (!trimmed) return '';
+  const body = /^\[closing\]/i.test(trimmed) ? trimmed : `[closing] ${trimmed}`;
+  if (mentionsTargetParent(trimmed, targetParent, swarm)) return body;
+  return `@${targetParent} ${body}`;
 }
 
 function formatTranscriptFromEvents(events, targetName, maxChars = 12000) {
@@ -320,6 +368,9 @@ export class SwarmService extends Service {
         parkedThisTurn: false,
         lastFailure: null,
         reportedRunIds: new Set(),
+        currentWakeEpoch: 1,
+        settledWakeEpoch: 0,
+        lastWakeSeq: 0,
       };
       this._epochState.set(key, rec);
     }
@@ -509,31 +560,35 @@ export class SwarmService extends Service {
     if (!swarm.active || member.state === 'killed') return;
 
     const epoch = this._epochFor(swarm.rootSessionId, member.name);
+    const now = new Date().toISOString();
     let changed = false;
 
     if (status === 'running') {
+      member.lastActivityAt = now;
+      changed = true;
       if (member.state !== 'working') {
         member.state = 'working';
         member.parkedSince = null;
+        if (epoch.currentWakeEpoch === epoch.settledWakeEpoch) {
+          epoch.currentWakeEpoch += 1;
+        }
         epoch.parkedThisTurn = false;
         epoch.postedSinceWake = false;
         epoch.lastFailure = null;
-        changed = true;
       }
     } else if (status === 'idle') {
+      member.lastActivityAt = now;
+      changed = true;
       if (member.role === 'coordinator') {
         if (member.state === 'working') {
           member.state = 'waiting';
-          changed = true;
         }
       } else if (member.state === 'waiting' || epoch.parkedThisTurn) {
         if (member.state !== 'waiting') {
           member.state = 'waiting';
-          changed = true;
         }
       } else if (member.state === 'working') {
         member.state = 'stopped';
-        changed = true;
       }
     }
 
@@ -570,6 +625,7 @@ export class SwarmService extends Service {
     }
 
     if (changed) {
+      member.lastActivityAt = new Date().toISOString();
       void this.store.saveState(swarm).catch(() => {});
       this._broadcastStateChange(swarm);
     }
@@ -583,10 +639,11 @@ export class SwarmService extends Service {
     void this._handleActivationSettlement(swarm, member, info.runId ?? null, {
       stopReason: info.stopReason,
       diagnostic: info.diagnostic,
+      output: info.output ?? info.lastAssistantMessage ?? [],
     });
   }
 
-  async _handleActivationSettlement(swarm, member, runId, result) {
+  async _handleActivationSettlement(swarm, member, runId, result, wakeEpoch = null) {
     if (!swarm || !swarm.active || !member || member.state === 'killed') return;
     const epoch = this._epochFor(swarm.rootSessionId, member.name);
     if (runId) {
@@ -594,34 +651,123 @@ export class SwarmService extends Service {
       epoch.reportedRunIds.add(runId);
     }
 
-    const stopReason = result?.stopReason;
-    if (stopReason !== 'error' && stopReason !== 'max-tokens' && stopReason !== 'refusal') {
+    // Deduplicate synchronously before any await because subagent/end fires just before activation.result settles.
+    const targetWakeEpoch = Number.isInteger(wakeEpoch) ? wakeEpoch : epoch.currentWakeEpoch;
+    if (targetWakeEpoch <= epoch.settledWakeEpoch) return;
+    epoch.settledWakeEpoch = targetWakeEpoch;
+
+    const now = new Date().toISOString();
+    const stopReason = typeof result?.stopReason === 'string' && result.stopReason.trim()
+      ? result.stopReason.trim()
+      : null;
+
+    member.lastActivityAt = now;
+    member.lastSettledAt = now;
+    if (stopReason) {
+      member.lastStopReason = stopReason;
+    }
+
+    if (stopReason === 'error' || stopReason === 'max-tokens' || stopReason === 'refusal') {
+      member.lastSettledSeq = swarm.latestSeq ?? member.lastSettledSeq ?? 0;
+      const diagnostic = typeof result?.diagnostic === 'string' ? result.diagnostic.trim() : '';
+      epoch.lastFailure = {
+        stopReason,
+        diagnostic,
+        at: Date.now(),
+      };
+      if (member.state === 'working') {
+        member.state = 'stopped';
+      }
+      await this.store.saveState(swarm).catch(() => {});
+      this._broadcastStateChange(swarm);
+
+      if (!epoch.postedSinceWake) {
+        const targetParent = member.parentName || 'coordinator';
+        const safeDiagnostic = diagnostic.replace(/(^|[^A-Za-z0-9._+-])@([a-z0-9])/g, '$1(at)$2');
+        const detail = safeDiagnostic ? `: ${safeDiagnostic.slice(0, 240)}` : '';
+        const notice = `@${targetParent} [error] Worker \`@${member.name}\` settled with stopReason="${stopReason}" without posting${detail}.`;
+        try {
+          await this._postSystemNotice(swarm, notice, member.channels?.[0] || 'main', 'error');
+        } catch {
+          // Avoid crashing on settlement observer if swarm stopped concurrently.
+        }
+      }
       return;
     }
 
-    const diagnostic = typeof result?.diagnostic === 'string' ? result.diagnostic.trim() : '';
-    epoch.lastFailure = {
-      stopReason,
-      diagnostic,
-      at: Date.now(),
-    };
-    if (member.state === 'working') {
-      member.state = 'stopped';
+    const processedSeq = Math.max(
+      member.lastSettledSeq ?? 0,
+      member.lastPostSeq ?? 0,
+      member.lastReadSeq ?? 0,
+      epoch.lastWakeSeq ?? 0,
+    );
+
+    if (stopReason === 'completed') {
+      const closingText = member.role !== 'coordinator' && !epoch.postedSinceWake
+        ? extractClosingOutputText(result?.output ?? result?.lastAssistantMessage)
+        : '';
+
+      if (closingText) {
+        const targetParent = member.parentName || 'coordinator';
+        const bridgedBody = formatBridgedClosingBody(closingText, targetParent, swarm, member.name);
+        const preferredChannel = member.channels?.[0] || 'main';
+        const targetChannel = swarm.channels?.[preferredChannel] && !swarm.channels[preferredChannel].archived
+          ? preferredChannel
+          : 'main';
+
+        epoch.postedSinceWake = true;
+        epoch.parkedThisTurn = true;
+
+        try {
+          const postRes = await this._withSwarmLock(swarm.rootSessionId, async () => {
+            if (!swarm.active || member.state === 'killed') return null;
+            return this.boardRouter.post({
+              state: swarm,
+              author: member.name,
+              body: bridgedBody,
+              channel: targetChannel,
+              kind: 'closing',
+              validateScreenshotPath: (shotPath, st) => this._validateScreenshotCandidate(shotPath, st, member),
+            });
+          });
+
+          if (postRes?.post) {
+            const settledTs = postRes.post.ts || now;
+            member.lastSettledSeq = postRes.post.seq;
+            member.lastSettledAt = settledTs;
+            member.lastActivityAt = settledTs;
+            member.lastStopReason = 'completed';
+            if (member.state !== 'killed') {
+              member.state = 'waiting';
+              member.parkedSince = member.lastSettledSeq;
+            }
+            await this.store.saveState(swarm).catch(() => {});
+            this._broadcastStateChange(swarm);
+            return;
+          }
+        } catch {
+          // Persist settlement metadata even if concurrent stop prevented board posting.
+        }
+      }
+
+      member.lastSettledSeq = processedSeq > 0 ? processedSeq : (swarm.latestSeq ?? 0);
+      if (member.state === 'working') {
+        member.state = epoch.parkedThisTurn ? 'waiting' : 'stopped';
+        if (member.state === 'waiting') {
+          member.parkedSince = member.lastSettledSeq;
+        }
+      }
       await this.store.saveState(swarm).catch(() => {});
       this._broadcastStateChange(swarm);
+      return;
     }
 
-    if (!epoch.postedSinceWake) {
-      const targetParent = member.parentName || 'coordinator';
-      const safeDiagnostic = diagnostic.replace(/(^|[^A-Za-z0-9._+-])@([a-z0-9])/g, '$1(at)$2');
-      const detail = safeDiagnostic ? `: ${safeDiagnostic.slice(0, 240)}` : '';
-      const notice = `@${targetParent} [error] Worker \`@${member.name}\` settled with stopReason="${stopReason}" without posting${detail}.`;
-      try {
-        await this._postSystemNotice(swarm, notice, member.channels?.[0] || 'main', 'error');
-      } catch {
-        // Avoid crashing on settlement observer if swarm stopped concurrently.
-      }
+    member.lastSettledSeq = processedSeq > 0 ? processedSeq : (swarm.latestSeq ?? 0);
+    if (member.state === 'working') {
+      member.state = epoch.parkedThisTurn ? 'waiting' : 'stopped';
     }
+    await this.store.saveState(swarm).catch(() => {});
+    this._broadcastStateChange(swarm);
   }
 
   async _postSystemNotice(swarm, body, channel = 'main', kind = 'system') {
@@ -641,9 +787,14 @@ export class SwarmService extends Service {
   async _notifyMember(targetMember, post, state) {
     if (!targetMember || targetMember.state === 'killed') return;
     const epoch = this._epochFor(state.rootSessionId, targetMember.name);
+    epoch.currentWakeEpoch += 1;
     epoch.postedSinceWake = false;
     epoch.parkedThisTurn = false;
     epoch.lastFailure = null;
+    if (Number.isInteger(post?.seq) && post.seq > (epoch.lastWakeSeq ?? 0)) {
+      epoch.lastWakeSeq = post.seq;
+    }
+    targetMember.lastActivityAt = new Date().toISOString();
 
     const wakeText = [
       `[Swarm #${post.seq} | #${post.channel || 'main'} | from @${post.author}]`,
@@ -790,6 +941,7 @@ export class SwarmService extends Service {
         if (title) swarm.title = title;
         if (swarm.members?.coordinator) {
           swarm.members.coordinator.state = 'working';
+          swarm.members.coordinator.lastActivityAt = new Date().toISOString();
           swarm.members.coordinator.model = modelInfo.model || swarm.members.coordinator.model;
           swarm.members.coordinator.provider = modelInfo.provider || swarm.members.coordinator.provider;
         }
@@ -973,6 +1125,7 @@ export class SwarmService extends Service {
       const epoch = this._epochFor(swarm.rootSessionId, member.name);
       epoch.postedSinceWake = true;
       epoch.parkedThisTurn = false;
+      member.lastActivityAt = new Date().toISOString();
       this._activeSenders.set(swarm.rootSessionId, callerAgent);
       try {
         const res = await this.boardRouter.post({
@@ -1044,6 +1197,7 @@ export class SwarmService extends Service {
     const { swarm, member } = await this._requireMemberByAgent(callerAgent);
     return this._withSwarmLock(swarm.rootSessionId, async () => {
       throwIfAborted(signal);
+      member.lastActivityAt = new Date().toISOString();
       const res = await this.boardRouter.checkWait({
         state: swarm,
         memberName: member.name,
@@ -1612,6 +1766,7 @@ export class SwarmService extends Service {
           `Roster name: @${target.name}`,
           `Workspace (${ws.workspaceMode}): ${ws.workspacePath}`,
           `When finished (or blocked), post results mentioning @${callerMember.name} (e.g. "@${callerMember.name} [done] ...") and call swarm_wait({ since: ${postRes.post.seq} }).`,
+          `If board tools (\`post_message\` / \`swarm_wait\`) are absent from your tool list, return your complete final deliverable directly in your closing response and the Swarm host will publish it to @${callerMember.name}.`,
         );
 
         let activation;
@@ -1675,6 +1830,10 @@ export class SwarmService extends Service {
           lastReadSeq: 0,
           lastPostSeq: null,
           lastPostAt: null,
+          lastActivityAt: now,
+          lastSettledAt: null,
+          lastSettledSeq: null,
+          lastStopReason: null,
           createdAt: now,
           killedAt: null,
           briefPreview: target.brief.slice(0, 120),
@@ -1686,15 +1845,23 @@ export class SwarmService extends Service {
           rootSessionId: swarm.rootSessionId,
           memberName: target.name,
         });
-        this._epochFor(swarm.rootSessionId, target.name);
+        const epoch = this._epochFor(swarm.rootSessionId, target.name);
+        epoch.lastWakeSeq = postRes.post.seq;
 
         if (activation.result && typeof activation.result.then === 'function') {
+          const initialWakeEpoch = epoch.currentWakeEpoch;
           void activation.result.then(
-            (res) => this._handleActivationSettlement(swarm, memberRecord, activation.runId ?? null, res),
-            (err) => this._handleActivationSettlement(swarm, memberRecord, activation.runId ?? null, {
-              stopReason: 'error',
-              diagnostic: err instanceof Error ? err.message : String(err),
-            }),
+            (res) => this._handleActivationSettlement(swarm, memberRecord, activation.runId ?? null, res, initialWakeEpoch),
+            (err) => this._handleActivationSettlement(
+              swarm,
+              memberRecord,
+              activation.runId ?? null,
+              {
+                stopReason: 'error',
+                diagnostic: err instanceof Error ? err.message : String(err),
+              },
+              initialWakeEpoch,
+            ),
           );
         }
 
@@ -1966,7 +2133,7 @@ export class SwarmService extends Service {
 
       case 'checkStall': {
         const recentPosts = await this.store.readPosts(swarm.rootSessionId, { limit: 100 });
-        const diagnosis = diagnoseStall(this._snapshotOf(swarm), recentPosts);
+        const diagnosis = diagnoseStall(this._snapshotOf(swarm), recentPosts, { minQuietMs: 0 });
         if (diagnosis.stalled && diagnosis.message) {
           const monitorMember = Object.values(swarm.members || {}).find(
             (m) => m && m.state !== 'killed' && isMonitorName(m.name),

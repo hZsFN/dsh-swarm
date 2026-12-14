@@ -1,7 +1,28 @@
 import { matchesWorkerMention } from '../shared/validation.js';
 
+const DEFAULT_MIN_QUIET_MS = 60_000;
+
 function isMonitor(name, member) {
   return name === 'monitor' || /^monitor-\d+$/.test(name) || member?.role === 'monitor';
+}
+
+function parseTimestampMs(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (value instanceof Date) {
+    const ms = value.getTime();
+    return Number.isFinite(ms) ? ms : null;
+  }
+  if (typeof value === 'string' && value.trim().length > 0) {
+    const ms = Date.parse(value);
+    return Number.isFinite(ms) ? ms : null;
+  }
+  return null;
+}
+
+function resolveNowMs(now) {
+  if (typeof now === 'function') return resolveNowMs(now());
+  const parsed = parseTimestampMs(now);
+  return parsed !== null ? parsed : Date.now();
 }
 
 function postMentionsMember(post, member, state = null) {
@@ -14,12 +35,27 @@ function postMentionsMember(post, member, state = null) {
   ));
 }
 
+function hasSettledCleanlyAfterPost(member, post) {
+  if (!member || member.lastStopReason !== 'completed') return false;
+  if (Number.isInteger(member.lastSettledSeq) && Number.isInteger(post?.seq) && member.lastSettledSeq >= post.seq) {
+    return true;
+  }
+  const settledMs = parseTimestampMs(member.lastSettledAt);
+  const postMs = parseTimestampMs(post?.ts);
+  if (settledMs !== null && postMs !== null && settledMs >= postMs) {
+    return true;
+  }
+  return false;
+}
+
 /**
- * Pure stall analyzer matching AGY `swarm_monitor` heuristics.
+ * Pure stall analyzer matching AGY `swarm_monitor` heuristics, augmented with
+ * quiet-window and clean-settlement checks so finished external-bridge workers
+ * are never repeatedly woken in a false-stall loop.
  * Detects when an active, unfinished Swarm has zero working non-monitor members
  * and diagnoses the highest-priority cause & member to nudge.
  */
-export function diagnoseStall(state, recentPosts = []) {
+export function diagnoseStall(state, recentPosts = [], options = {}) {
   if (!state || !state.active || state.done) {
     return {
       stalled: false,
@@ -58,16 +94,44 @@ export function diagnoseStall(state, recentPosts = []) {
     };
   }
 
+  const rawQuiet = options?.minQuietMs;
+  const minQuietMs = Number.isFinite(Number(rawQuiet)) && Number(rawQuiet) >= 0
+    ? Number(rawQuiet)
+    : DEFAULT_MIN_QUIET_MS;
+  const nowMs = resolveNowMs(options?.now);
+
+  if (minQuietMs > 0) {
+    for (const member of liveNonMonitor) {
+      const activityMs = parseTimestampMs(member.lastActivityAt);
+      const settledMs = parseTimestampMs(member.lastSettledAt);
+      const latestMs = activityMs !== null && settledMs !== null
+        ? Math.max(activityMs, settledMs)
+        : (activityMs ?? settledMs);
+      if (latestMs !== null && nowMs - latestMs < minQuietMs) {
+        return {
+          stalled: false,
+          reason: 'recent-activity',
+          kind: null,
+          target: null,
+          message: null,
+          signature: null,
+        };
+      }
+    }
+  }
+
   const posts = Array.isArray(recentPosts)
     ? [...recentPosts].sort((a, b) => (a.seq || 0) - (b.seq || 0))
     : [];
   const headSeq = state.latestSeq ?? (posts.length > 0 ? posts[posts.length - 1].seq : 0);
   const statesDigest = liveNonMonitor
-    .map((m) => `${m.name}:${m.state}:${m.parkedSince ?? ''}:${m.lastPostSeq ?? ''}`)
+    .map((m) => `${m.name}:${m.state}:${m.parkedSince ?? ''}:${m.lastPostSeq ?? ''}:${m.lastSettledSeq ?? ''}:${m.lastStopReason ?? ''}`)
     .sort()
     .join(',');
 
   // 1. Check for unanswered @mentions to waiting/stopped workers.
+  //    Skip workers that already settled cleanly (`lastStopReason === 'completed'`)
+  //    at or after the mention's seq/timestamp so finished workers are never re-poked.
   const workers = liveNonMonitor.filter((m) => m.name !== 'coordinator');
   for (let i = posts.length - 1; i >= 0; i -= 1) {
     const post = posts[i];
@@ -75,6 +139,15 @@ export function diagnoseStall(state, recentPosts = []) {
       if (post.author === member.name) continue;
       if (post.seq <= (member.lastPostSeq ?? 0)) continue;
       if (!postMentionsMember(post, member, state)) continue;
+      if (hasSettledCleanlyAfterPost(member, post)) continue;
+      if (
+        member.state === 'stopped'
+        && member.lastStopReason === 'completed'
+        && member.lastSettledSeq === null
+        && member.lastSettledAt === null
+      ) {
+        continue;
+      }
 
       const kind = 'unanswered_mention';
       return {
@@ -117,7 +190,7 @@ export function diagnoseStall(state, recentPosts = []) {
   // 3. General deadlock / everyone waiting with nothing left moving.
   const kind = 'all_waiting';
   const summary = liveNonMonitor
-    .map((m) => `${m.name}(${m.state}${m.lastPostSeq ? `,last=#${m.lastPostSeq}` : ''})`)
+    .map((m) => `${m.name}(${m.state}${m.lastStopReason ? `,${m.lastStopReason}` : ''}${m.lastPostSeq ? `,last=#${m.lastPostSeq}` : ''})`)
     .join(', ');
   return {
     stalled: true,
@@ -141,9 +214,19 @@ export function StallWatchdog({
   onAlert = null,
   onWakeMonitor = null,
   intervalSec = 180,
+  minQuietMs = DEFAULT_MIN_QUIET_MS,
+  now = null,
 } = {}) {
   if (!new.target) {
-    return new StallWatchdog({ getActiveSwarms, getRecentPosts, onAlert, onWakeMonitor, intervalSec });
+    return new StallWatchdog({
+      getActiveSwarms,
+      getRecentPosts,
+      onAlert,
+      onWakeMonitor,
+      intervalSec,
+      minQuietMs,
+      now,
+    });
   }
   this.getActiveSwarms = typeof getActiveSwarms === 'function' ? getActiveSwarms : () => [];
   this.getRecentPosts = typeof getRecentPosts === 'function' ? getRecentPosts : null;
@@ -151,6 +234,9 @@ export function StallWatchdog({
   this.onWakeMonitor = typeof onWakeMonitor === 'function' ? onWakeMonitor : null;
   const parsedInterval = Number(intervalSec);
   this.intervalMs = Number.isFinite(parsedInterval) && parsedInterval > 0 ? parsedInterval * 1000 : 180_000;
+  const parsedQuiet = Number(minQuietMs);
+  this.minQuietMs = Number.isFinite(parsedQuiet) && parsedQuiet >= 0 ? parsedQuiet : DEFAULT_MIN_QUIET_MS;
+  this.now = now;
   this._timer = null;
   this._running = false;
   this._trackers = new Map();
@@ -204,7 +290,10 @@ StallWatchdog.prototype.checkOnce = async function checkOnce() {
         }
       }
 
-      const diagnosis = diagnoseStall(state, recentPosts);
+      const diagnosis = diagnoseStall(state, recentPosts, {
+        minQuietMs: this.minQuietMs,
+        now: this.now,
+      });
       if (!diagnosis.stalled) {
         this._resetTracker(state.rootSessionId);
         continue;

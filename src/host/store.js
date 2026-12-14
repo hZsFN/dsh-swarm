@@ -29,12 +29,30 @@ function defaultMainChannel(createdAt) {
   };
 }
 
+function normalizeMember(name, rawMember) {
+  const createdAt = rawMember.createdAt || new Date().toISOString();
+  return {
+    ...rawMember,
+    name: rawMember.name || name,
+    lastActivityAt: rawMember.lastActivityAt ?? null,
+    lastSettledAt: rawMember.lastSettledAt ?? null,
+    lastSettledSeq: Number.isInteger(rawMember.lastSettledSeq) ? rawMember.lastSettledSeq : null,
+    lastStopReason: typeof rawMember.lastStopReason === 'string' ? rawMember.lastStopReason : null,
+    createdAt,
+  };
+}
+
 function normalizeState(raw) {
   const now = new Date().toISOString();
   const createdAt = raw.createdAt || now;
   const channels = { ...(raw.channels || {}) };
   if (!channels.main) {
     channels.main = defaultMainChannel(createdAt);
+  }
+  const members = {};
+  for (const [name, rawMember] of Object.entries(raw.members || {})) {
+    if (!rawMember || typeof rawMember !== 'object') continue;
+    members[name] = normalizeMember(name, rawMember);
   }
   return {
     swarmId: raw.swarmId || raw.rootSessionId,
@@ -48,7 +66,7 @@ function normalizeState(raw) {
     baseCwd: typeof raw.baseCwd === 'string' ? raw.baseCwd : '',
     latestSeq: Number.isInteger(raw.latestSeq) && raw.latestSeq >= 0 ? raw.latestSeq : 0,
     channels,
-    members: { ...(raw.members || {}) },
+    members,
     plan: raw.plan ? cloneJson(raw.plan) : null,
     screenshots: Array.isArray(raw.screenshots) ? cloneJson(raw.screenshots) : [],
   };
@@ -163,6 +181,10 @@ SwarmStore.prototype.createInitialState = function createInitialState({
         lastReadSeq: 0,
         lastPostSeq: null,
         lastPostAt: null,
+        lastActivityAt: null,
+        lastSettledAt: null,
+        lastSettledSeq: null,
+        lastStopReason: null,
         createdAt: now,
         killedAt: null,
         briefPreview: title || '',
@@ -411,6 +433,10 @@ SwarmStore.prototype.getStateSnapshot = function getStateSnapshot(state, liveAge
       lastReadSeq: Number.isInteger(rawMember.lastReadSeq) ? rawMember.lastReadSeq : 0,
       lastPostSeq: rawMember.lastPostSeq ?? null,
       lastPostAt: rawMember.lastPostAt ?? null,
+      lastActivityAt: rawMember.lastActivityAt ?? null,
+      lastSettledAt: rawMember.lastSettledAt ?? null,
+      lastSettledSeq: Number.isInteger(rawMember.lastSettledSeq) ? rawMember.lastSettledSeq : null,
+      lastStopReason: typeof rawMember.lastStopReason === 'string' ? rawMember.lastStopReason : null,
       createdAt: rawMember.createdAt || normalized.createdAt,
       killedAt: rawMember.killedAt ?? null,
       briefPreview: rawMember.briefPreview || '',
