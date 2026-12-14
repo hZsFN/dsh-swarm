@@ -107,28 +107,37 @@ function extractClosingOutputText(payload) {
   return '';
 }
 
-function hasLiveTargetMention(text, swarm, selfName) {
-  const { mentions, channels, all } = parseMentions(text);
+/**
+ * True when `text` already reaches `targetParent` — by naming it directly,
+ * through one of its worker aliases (group names), or with `@all`.
+ *
+ * Channels deliberately do not count: the parent is not guaranteed to be
+ * subscribed to whichever channel the worker happened to mention, so tagging
+ * `@#some-channel` must not be treated as "the parent will see this".
+ */
+function mentionsTargetParent(text, targetParent, swarm) {
+  if (!targetParent) return true;
+  const { mentions, all } = parseMentions(text);
   if (all) return true;
-  if (channels.some((ch) => swarm?.channels?.[ch] && !swarm.channels[ch].archived)) {
-    return true;
-  }
-  const liveMembers = Object.values(swarm?.members || {}).filter(
-    (m) => m && m.state !== 'killed' && m.name !== selfName,
+  const parent = swarm?.members?.[targetParent];
+  return mentions.some(
+    (token) => token === targetParent || (parent && matchesWorkerMention(parent, token)),
   );
-  return mentions.some((token) => liveMembers.some((m) => matchesWorkerMention(m, token)));
 }
 
 /**
- * Format an auto-bridged worker closing output so its parent is woken if no live target was tagged.
+ * Format an auto-bridged worker closing output so its parent is always woken.
+ *
+ * A worker that tags some *other* live member is not enough: the parent must be
+ * reachable from this post, otherwise the deliverable is silently lost. The
+ * `@parent` prefix is therefore added unless the parent itself is mentioned.
  */
-function formatBridgedClosingBody(closingText, targetParent, swarm, selfName) {
+function formatBridgedClosingBody(closingText, targetParent, swarm, _selfName) {
   const trimmed = String(closingText || '').trim();
   if (!trimmed) return '';
-  if (hasLiveTargetMention(trimmed, swarm, selfName)) {
-    return /^\[closing\]/i.test(trimmed) ? trimmed : `[closing] ${trimmed}`;
-  }
-  return `@${targetParent} [closing] ${trimmed}`;
+  const body = /^\[closing\]/i.test(trimmed) ? trimmed : `[closing] ${trimmed}`;
+  if (mentionsTargetParent(trimmed, targetParent, swarm)) return body;
+  return `@${targetParent} ${body}`;
 }
 
 function formatTranscriptFromEvents(events, targetName, maxChars = 12000) {

@@ -712,6 +712,46 @@ test('D1 + D2 regression: external-bridge worker closing output auto-bridges to 
     assert.notEqual(stallCheck.target, 'bee-alpha')
     assert.notEqual(stallCheck.target, 'bee-beta')
     assert.notEqual(stallCheck.target, 'bee-native')
+
+    // 6. Regression: a closing output that @-mentions a live *sibling* worker
+    // instead of the coordinator must still be prefixed with @coordinator.
+    // Previously any live mention suppressed the prefix, so the coordinator
+    // silently missed the deliverable.
+    await postTool.execute({ text: '@bee-alpha cross-check the totals with beta' }, execFor(rootAgent))
+    ctx.emit('subagent/end', {
+      id: alphaAct.childId,
+      runId: 'run-alpha-turn-3',
+      stopReason: 'completed',
+      lastAssistantMessage: [{ type: 'text', text: '@bee-beta please cross-check the totals.' }],
+    })
+    await new Promise((r) => setTimeout(r, 40))
+
+    const board5 = await readTool.execute({ since: 0 }, execFor(rootAgent))
+    const alphaTurn3 = board5.posts.filter((p) => p.author === 'bee-alpha')
+    assert.equal(alphaTurn3.length, 3, 'sibling-mentioned closing output must still be bridged')
+    assert.match(alphaTurn3[2].body, /^@coordinator /, 'bridged post must address the coordinator')
+    assert.match(alphaTurn3[2].body, /@bee-beta/, 'original sibling mention must be preserved')
+    assert.match(alphaTurn3[2].body, /\[closing\]/)
+
+    // 7. A closing output that already addresses the coordinator must not be
+    // double-prefixed.
+    await postTool.execute({ text: '@bee-alpha confirm 97 once more' }, execFor(rootAgent))
+    ctx.emit('subagent/end', {
+      id: alphaAct.childId,
+      runId: 'run-alpha-turn-4',
+      stopReason: 'completed',
+      lastAssistantMessage: [{ type: 'text', text: '@coordinator [done] 97 verified again.' }],
+    })
+    await new Promise((r) => setTimeout(r, 40))
+
+    const board6 = await readTool.execute({ since: 0 }, execFor(rootAgent))
+    const alphaTurn4 = board6.posts.filter((p) => p.author === 'bee-alpha')
+    assert.equal(alphaTurn4.length, 4)
+    assert.equal(
+      (alphaTurn4[3].body.match(/@coordinator/g) || []).length,
+      1,
+      'coordinator mention must not be duplicated',
+    )
   } finally {
     ctx.disposeAll()
     await fs.rm(baseCwd, { recursive: true, force: true })
