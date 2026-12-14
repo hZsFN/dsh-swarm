@@ -1,3 +1,3 @@
 - insert:
     - id: dsh-swarm
-      name: dsh-swarm
+      name: "@hzs1/dsh-swarm"

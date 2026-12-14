@@ -1,5 +1,5 @@
 {
-  "name": "dsh-swarm",
+  "name": "@hzs1/dsh-swarm",
   "version": "0.1.0",
   "description": "Multi-agent Swarm orchestration for DeepSeek Harness with shared message board, isolated git worktrees, model hot-switching, stall watchdog, and web overview panel.",
   "license": "MIT",
@@ -52,18 +52,24 @@
     "cordis.patch.yml",
     "locale/",
     "icon.svg",
+    "assets/",
     "docs/",
     "README.md",
     "README_EN.md",
     "LICENSE"
   ],
   "keywords": [
+    "dsh",
     "dsh-plugin",
     "deepseek-harness",
     "swarm",
     "multi-agent",
     "worktree"
   ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
   "peerDependencies": {
     "@deepseek-ai/cordis": "*",
     "@deepseek-ai/dsh-agent": "*",

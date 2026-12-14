@@ -15,8 +15,18 @@ const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 const ROOT_DIR = path.resolve(__dirname, '..')
 const ENTRY_FILE = path.join(ROOT_DIR, 'src', 'client', 'entry.js')
+const PKG_FILE = path.join(ROOT_DIR, 'package.json')
 const OUT_JS = path.join(ROOT_DIR, 'client.js')
 const OUT_MAP = path.join(ROOT_DIR, 'client.js.map')
+
+async function readPackageName() {
+  const raw = await fs.readFile(PKG_FILE, 'utf8')
+  const pkg = JSON.parse(raw)
+  if (!pkg || typeof pkg.name !== 'string' || !pkg.name.trim()) {
+    throw new Error('package.json is missing a valid "name" field.')
+  }
+  return pkg.name.trim()
+}
 
 async function loadEsbuild() {
   const candidates = [
@@ -56,14 +66,14 @@ function normalizeLf(text) {
   return String(text || '').replace(/\r\n/g, '\n')
 }
 
-function bundleBanner() {
+function bundleBanner(pkgName) {
   return [
     '/**',
-    ' * dsh-swarm — 智能体蜂群总览、共享留言板、Session 活动与工具卡片（Client 构建产物）。',
+    ` * ${pkgName} — 智能体蜂群总览、共享留言板、关系图、Session 活动与工具卡片（Client 构建产物）。`,
     ' *',
     ' * 由 `npm run build:client` 从 `src/client/` 确定性打包生成，请勿直接手工修改本文件。',
     ' */',
-    "window.__ModuleLoader__.load({ id: 'dsh-swarm', factory: (require) => {",
+    `window.__ModuleLoader__.load({ id: ${JSON.stringify(pkgName)}, factory: (require) => {`,
     '  var module = { exports: {} };',
     '  var exports = module.exports;',
   ].join('\n')
@@ -80,7 +90,7 @@ function bundleFooter() {
 }
 
 async function compileClient() {
-  const esbuild = await loadEsbuild()
+  const [esbuild, pkgName] = await Promise.all([loadEsbuild(), readPackageName()])
   const result = await esbuild.build({
     entryPoints: [ENTRY_FILE],
     bundle: true,
@@ -98,7 +108,7 @@ async function compileClient() {
     minify: false,
     legalComments: 'none',
     logLevel: 'silent',
-    banner: { js: bundleBanner() },
+    banner: { js: bundleBanner(pkgName) },
     footer: { js: bundleFooter() },
     plugins: [externalizeHostReactPlugin],
   })

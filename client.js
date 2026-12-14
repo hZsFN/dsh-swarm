@@ -1,9 +1,9 @@
 /**
- * dsh-swarm — 智能体蜂群总览、共享留言板、Session 活动与工具卡片（Client 构建产物）。
+ * @hzs1/dsh-swarm — 智能体蜂群总览、共享留言板、关系图、Session 活动与工具卡片（Client 构建产物）。
  *
  * 由 `npm run build:client` 从 `src/client/` 确定性打包生成，请勿直接手工修改本文件。
  */
-window.__ModuleLoader__.load({ id: 'dsh-swarm', factory: (require) => {
+window.__ModuleLoader__.load({ id: "@hzs1/dsh-swarm", factory: (require) => {
   var module = { exports: {} };
   var exports = module.exports;
 var __create = Object.create;

@@ -12,6 +12,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT_DIR = path.resolve(__dirname, '..')
 const CLIENT_JS_PATH = path.join(ROOT_DIR, 'client.js')
 const CLIENT_MAP_PATH = path.join(ROOT_DIR, 'client.js.map')
+const PKG_JSON_PATH = path.join(ROOT_DIR, 'package.json')
 
 function createMockReact() {
   return {
@@ -36,13 +37,19 @@ test('build-client.mjs --check confirms client.js and client.js.map are determin
 })
 
 test('client.js & client.js.map static hygiene: __ModuleLoader__ wrapper, host React only, Chinese UI, zero Host/local paths', async () => {
-  const [jsText, mapText] = await Promise.all([
+  const [jsText, mapText, pkgRaw] = await Promise.all([
     fs.readFile(CLIENT_JS_PATH, 'utf8'),
     fs.readFile(CLIENT_MAP_PATH, 'utf8'),
+    fs.readFile(PKG_JSON_PATH, 'utf8'),
   ])
+  const pkgName = JSON.parse(pkgRaw).name
 
   // ModuleLoader contract
-  assert.match(jsText, /window\.__ModuleLoader__\.load\(\{\s*id:\s*['"]dsh-swarm['"]/)
+  assert.ok(
+    jsText.includes(`window.__ModuleLoader__.load({ id: ${JSON.stringify(pkgName)}`) ||
+      jsText.includes(`window.__ModuleLoader__.load({ id: '${pkgName}'`),
+    `client.js must register __ModuleLoader__ with package name "${pkgName}"`,
+  )
   assert.match(jsText, /require\(['"]react['"]\)/)
 
   // Must NOT bundle React internals
@@ -65,7 +72,11 @@ test('client.js & client.js.map static hygiene: __ModuleLoader__ wrapper, host R
 })
 
 test('client.js VM smoke test: loads cleanly with mock host require(react), registers all slots/tabs/cards, and cleans up', async () => {
-  const jsText = await fs.readFile(CLIENT_JS_PATH, 'utf8')
+  const [jsText, pkgRaw] = await Promise.all([
+    fs.readFile(CLIENT_JS_PATH, 'utf8'),
+    fs.readFile(PKG_JSON_PATH, 'utf8'),
+  ])
+  const pkgName = JSON.parse(pkgRaw).name
   const requiredIds = []
   let loadedModule = null
 
@@ -120,7 +131,7 @@ test('client.js VM smoke test: loads cleanly with mock host require(react), regi
 
   vm.runInNewContext(jsText, sandbox, { filename: 'client.js' })
   assert.ok(loadedModule, 'window.__ModuleLoader__.load should be invoked')
-  assert.equal(loadedModule.id, 'dsh-swarm')
+  assert.equal(loadedModule.id, pkgName)
   assert.equal(typeof loadedModule.factory, 'function')
 
   const exported = loadedModule.factory((id) => {
