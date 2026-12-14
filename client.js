@@ -625,6 +625,7 @@ var DEFAULT_LOCALE = "zh";
 var zh = {
   "meta.title": "\u667A\u80FD\u4F53\u8702\u7FA4",
   "tabTitle": "\u8702\u7FA4",
+  "viewTabLabel": "\u8702\u7FA4",
   "tabDesc": "\u67E5\u770B\u591A\u667A\u80FD\u4F53\u534F\u4F5C\u603B\u89C8\u3001\u5171\u4EAB\u7559\u8A00\u677F\u4E0E\u89C6\u89C9\u8FDB\u5EA6\u65F6\u95F4\u7EBF",
   "panelTitle": "\u667A\u80FD\u4F53\u8702\u7FA4",
   "panel.overview": "\u8702\u7FA4\u603B\u89C8",
@@ -682,8 +683,14 @@ var zh = {
   "roster.workspace.share": "\u72EC\u7ACB Worktree",
   "roster.workspace.branch": "\u72EC\u7ACB\u514B\u9686",
   "roster.model": "\u6A21\u578B",
-  "roster.switchModel": "\u70ED\u5207\u6A21\u578B",
+  "roster.switchModel": "\u6362\u6A21\u578B",
+  "roster.switchModelTooltip": "\u4EC5\u5207\u6362 @{name} \u6240\u7528\u6A21\u578B\uFF08\u4E0D\u5F71\u54CD\u5F53\u524D\u5BF9\u8BDD\u5168\u5C40\u6A21\u578B\uFF09",
+  "roster.switchModelTitle": "\u5207\u6362 @{name} \u6A21\u578B",
+  "roster.switchModelHint": "\u4EC5\u4F5C\u7528\u4E8E\u8BE5\u5DE5\u4F5C\u8702\uFF1B\u786E\u8BA4\u540E\u5C06\u70ED\u5207\u6362\u5E76\u6062\u590D\u5F85\u547D/\u6302\u8D77\u4F1A\u8BDD",
+  "roster.switchModelConfirm": "\u786E\u8BA4\u5207\u6362",
   "roster.switchingModel": "\u5207\u6362\u4E2D\u2026",
+  "roster.modelUnknownProvider": "\u5176\u4ED6\u4F9B\u5E94\u5546",
+  "roster.loadingModels": "\u6B63\u5728\u52A0\u8F7D\u53EF\u7528\u6A21\u578B\u2026",
   "roster.lastPost": "\u6700\u8FD1\u53D1\u8A00 #{seq}",
   "roster.noPost": "\u5C1A\u672A\u53D1\u8A00",
   "roster.action.chat": "\u5BF9\u8BDD",
@@ -763,6 +770,7 @@ var zh = {
 var en = {
   "meta.title": "Agent Swarm",
   "tabTitle": "Swarm",
+  "viewTabLabel": "Swarm",
   "tabDesc": "Inspect multi-agent overview, shared message board, and visual timeline",
   "panelTitle": "Agent Swarm",
   "panel.overview": "Swarm Overview",
@@ -821,7 +829,13 @@ var en = {
   "roster.workspace.branch": "Branch Clone",
   "roster.model": "Model",
   "roster.switchModel": "Switch model",
+  "roster.switchModelTooltip": "Switch model only for @{name} (does not change main chat model)",
+  "roster.switchModelTitle": "Switch model for @{name}",
+  "roster.switchModelHint": "Applies only to this worker without changing the global session model",
+  "roster.switchModelConfirm": "Apply switch",
   "roster.switchingModel": "Switching\u2026",
+  "roster.modelUnknownProvider": "Other providers",
+  "roster.loadingModels": "Loading available models\u2026",
   "roster.lastPost": "Last post #{seq}",
   "roster.noPost": "No posts yet",
   "roster.action.chat": "Chat",
@@ -1018,14 +1032,14 @@ function useSwarmT(localeSource) {
   return (0, import_react.useMemo)(() => createSwarmTranslator(locale), [locale]);
 }
 var AUTHOR_PALETTE = [
-  "#3b82f6",
-  "#10b981",
-  "#8b5cf6",
-  "#f59e0b",
-  "#ec4899",
-  "#06b6d4",
-  "#6366f1",
-  "#14b8a6"
+  "var(--dsw-alias-state-business-primary)",
+  "var(--dsw-alias-state-success-primary)",
+  "var(--dsw-alias-state-done-primary)",
+  "var(--dsw-alias-state-warn-primary)",
+  "var(--dsw-alias-state-error-primary)",
+  "var(--dsw-alias-chart-tools)",
+  "var(--dsw-alias-chart-messages)",
+  "var(--dsw-alias-trajectory-accent)"
 ];
 function authorColor(name) {
   const s = String(name || "");
@@ -1088,8 +1102,7 @@ function renderRichBody(body, onMentionClick) {
           "span",
           {
             key,
-            className: "dsh-swarm-mention-chip",
-            style: onMentionClick ? { cursor: "pointer" } : void 0,
+            className: onMentionClick ? "dsh-swarm-mention-chip is-clickable" : "dsh-swarm-mention-chip",
             onClick: onMentionClick ? () => onMentionClick(target) : void 0
           },
           token
@@ -1130,11 +1143,79 @@ function MemberChip({ member, taskKey, taskText, rootSessionId, onOpenChat, t })
   }
   return /* @__PURE__ */ import_react.default.createElement("div", { className: cls }, content);
 }
+function parseModelEntry(raw, fallbackProvider = "") {
+  if (!raw || typeof raw !== "object") return null;
+  const id = typeof raw.id === "string" && raw.id ? raw.id : typeof raw.model === "string" ? raw.model : "";
+  if (!id) return null;
+  const slashIdx = id.indexOf("/");
+  const inferredProvider = slashIdx > 0 ? id.slice(0, slashIdx) : "";
+  const provider = typeof raw.provider === "string" && raw.provider.trim() || fallbackProvider || inferredProvider || "";
+  const providerName = typeof raw.providerName === "string" && raw.providerName.trim() || provider;
+  const modelId = typeof raw.model === "string" && raw.model ? raw.model : slashIdx > 0 ? id.slice(slashIdx + 1) : id;
+  const displayName = typeof raw.displayName === "string" && raw.displayName.trim() || modelId || id;
+  return { id, modelId, provider, providerName, displayName };
+}
+function buildWorkerModelGroups(member, models, unknownProviderLabel = "Other") {
+  const parsedList = [];
+  const seenIds = /* @__PURE__ */ new Set();
+  for (const raw of models || []) {
+    const parsed = parseModelEntry(raw);
+    if (!parsed || seenIds.has(parsed.id)) continue;
+    seenIds.add(parsed.id);
+    parsedList.push(parsed);
+  }
+  const memberModel = typeof member?.model === "string" ? member.model : "";
+  const memberProvider = typeof member?.provider === "string" ? member.provider : "";
+  let matchedCurrent = null;
+  if (memberModel) {
+    matchedCurrent = parsedList.find((m) => m.id === memberModel) || (memberProvider ? parsedList.find((m) => m.provider === memberProvider && (m.modelId === memberModel || m.id === `${memberProvider}/${memberModel}`)) : null) || parsedList.find((m) => m.modelId === memberModel) || null;
+    if (!matchedCurrent) {
+      const syntheticId = memberProvider && !memberModel.includes("/") ? `${memberProvider}/${memberModel}` : memberModel;
+      const fallbackParsed = parseModelEntry({
+        id: syntheticId,
+        model: memberModel,
+        provider: memberProvider,
+        providerName: memberProvider,
+        displayName: memberModel
+      });
+      if (fallbackParsed) {
+        matchedCurrent = fallbackParsed;
+        parsedList.unshift(fallbackParsed);
+      }
+    }
+  }
+  const groupMap = /* @__PURE__ */ new Map();
+  for (const opt of parsedList) {
+    const groupKey = opt.provider || "__other__";
+    const label = opt.providerName || opt.provider || unknownProviderLabel;
+    let group = groupMap.get(groupKey);
+    if (!group) {
+      group = { key: groupKey, label, options: [] };
+      groupMap.set(groupKey, group);
+    }
+    group.options.push(opt);
+  }
+  return {
+    groups: Array.from(groupMap.values()),
+    currentOption: matchedCurrent,
+    currentId: matchedCurrent?.id || ""
+  };
+}
+function formatModelTagLabel(option, fallbackModel, fallbackProvider) {
+  const display = option?.displayName || fallbackModel || "";
+  if (!display) return "";
+  const provider = option?.providerName || option?.provider || fallbackProvider || "";
+  if (provider && !display.toLowerCase().includes(provider.toLowerCase())) {
+    return `${provider} \xB7 ${display}`;
+  }
+  return display;
+}
 function MemberCard({
   member,
   taskText,
   rootSessionId,
   models,
+  modelsLoaded,
   busyAction,
   killConfirm,
   onRequestKill,
@@ -1142,6 +1223,7 @@ function MemberCard({
   onConfirmKill,
   onInterrupt,
   onSwitchModel,
+  onRefreshModels,
   onOpenChat,
   t,
   now
@@ -1156,42 +1238,37 @@ function MemberCard({
   const wsKey = `roster.workspace.${member.workspaceMode}`;
   const wsLabel = t(wsKey) === wsKey ? member.workspaceMode : t(wsKey);
   const brief = taskText || member.briefPreview || t("roster.noBrief");
-  const modelOptions = (0, import_react.useMemo)(() => {
-    const seen = /* @__PURE__ */ new Set();
-    const opts = [];
-    if (member.model) {
-      seen.add(member.model);
-      opts.push({ id: member.model, displayName: member.model });
+  const modelCatalog = (0, import_react.useMemo)(
+    () => buildWorkerModelGroups(member, models, t("roster.modelUnknownProvider")),
+    [member, models, t]
+  );
+  const [editingModel, setEditingModel] = (0, import_react.useState)(false);
+  const [pendingModel, setPendingModel] = (0, import_react.useState)(modelCatalog.currentId);
+  (0, import_react.useEffect)(() => {
+    if (!canSwitchModel && editingModel) {
+      setEditingModel(false);
     }
-    for (const m of models || []) {
-      const id = m?.id || m?.model;
-      if (!id || seen.has(id)) continue;
-      seen.add(id);
-      opts.push({ id, displayName: m.displayName || id });
+  }, [canSwitchModel, editingModel]);
+  (0, import_react.useEffect)(() => {
+    if (!editingModel) {
+      setPendingModel(modelCatalog.currentId);
     }
-    return opts;
-  }, [member.model, models]);
+  }, [editingModel, modelCatalog.currentId]);
+  const isSwitchingModel = busyAction === `model:${member.name}`;
+  const currentModelLabel = formatModelTagLabel(modelCatalog.currentOption, member.model, member.provider);
   const cardCls = [
     "dsh-swarm-member-card",
     member.state === "working" ? "is-working" : "",
     member.state === "killed" ? "is-killed" : ""
   ].filter(Boolean).join(" ");
-  return /* @__PURE__ */ import_react.default.createElement("div", { className: cardCls, "data-swarm-member": member.name, "data-swarm-state": member.state }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-member-head" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-member-ident" }, /* @__PURE__ */ import_react.default.createElement("span", { className: `dsh-swarm-dot ${member.state}`, "aria-hidden": "true" }), /* @__PURE__ */ import_react.default.createElement("span", { className: "dsh-swarm-member-name" }, "@", member.name), /* @__PURE__ */ import_react.default.createElement("span", { className: "dsh-swarm-role-tag" }, roleLabel)), /* @__PURE__ */ import_react.default.createElement("span", { className: `dsh-swarm-pill is-${member.state}` }, stateLabel)), /* @__PURE__ */ import_react.default.createElement("p", { className: "dsh-swarm-member-brief", title: brief }, brief), /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-member-meta" }, canSwitchModel && modelOptions.length > 0 ? /* @__PURE__ */ import_react.default.createElement(
-    "select",
+  return /* @__PURE__ */ import_react.default.createElement("div", { className: cardCls, "data-swarm-member": member.name, "data-swarm-state": member.state }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-member-head" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-member-ident" }, /* @__PURE__ */ import_react.default.createElement("span", { className: `dsh-swarm-dot ${member.state}`, "aria-hidden": "true" }), /* @__PURE__ */ import_react.default.createElement("span", { className: "dsh-swarm-member-name" }, "@", member.name), /* @__PURE__ */ import_react.default.createElement("span", { className: "dsh-swarm-role-tag" }, roleLabel)), /* @__PURE__ */ import_react.default.createElement("span", { className: `dsh-swarm-pill is-${member.state}` }, stateLabel)), /* @__PURE__ */ import_react.default.createElement("p", { className: "dsh-swarm-member-brief", title: brief }, brief), /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-member-meta" }, currentModelLabel && /* @__PURE__ */ import_react.default.createElement(
+    "span",
     {
-      className: "dsh-swarm-model-select",
-      "aria-label": `${member.name} ${t("roster.switchModel")}`,
-      value: member.model || "",
-      disabled: busyAction === `model:${member.name}`,
-      onChange: (e) => {
-        const nextModel = e.target.value;
-        if (nextModel && nextModel !== member.model) {
-          onSwitchModel(member.name, nextModel);
-        }
-      }
+      className: "dsh-swarm-tag is-model",
+      title: `${t("roster.model")}: ${currentModelLabel}${member.model ? ` (${member.model})` : ""}`
     },
-    modelOptions.map((opt) => /* @__PURE__ */ import_react.default.createElement("option", { key: opt.id, value: opt.id }, opt.displayName))
-  ) : member.model && /* @__PURE__ */ import_react.default.createElement("span", { className: "dsh-swarm-tag", title: `${t("roster.model")}: ${member.model}` }, member.model), /* @__PURE__ */ import_react.default.createElement(
+    currentModelLabel
+  ), /* @__PURE__ */ import_react.default.createElement(
     "span",
     {
       className: "dsh-swarm-tag",
@@ -1199,7 +1276,49 @@ function MemberCard({
     },
     wsLabel,
     member.branchName ? ` \xB7 ${member.branchName}` : ""
-  ), (member.channels || []).map((ch) => /* @__PURE__ */ import_react.default.createElement("span", { key: ch, className: "dsh-swarm-tag is-channel" }, "#", ch))), /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-member-foot" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "dsh-swarm-member-seq" }, member.lastPostSeq > 0 ? `${t("roster.lastPost", { seq: member.lastPostSeq })}${member.lastPostAt ? ` \xB7 ${formatRelativeTime(member.lastPostAt, t, now)}` : ""}` : t("roster.noPost")), /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-member-actions" }, clickable && /* @__PURE__ */ import_react.default.createElement(
+  ), (member.channels || []).map((ch) => /* @__PURE__ */ import_react.default.createElement("span", { key: ch, className: "dsh-swarm-tag is-channel" }, "#", ch))), canSwitchModel && editingModel && /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-model-editor", "data-swarm-model-editor": member.name }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-model-editor-head" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "dsh-swarm-model-editor-title" }, t("roster.switchModelTitle", { name: member.name }))), /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-model-editor-hint" }, t("roster.switchModelHint")), !modelsLoaded && modelCatalog.groups.length === 0 ? /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-model-editor-hint" }, t("roster.loadingModels")) : /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-model-editor-row" }, /* @__PURE__ */ import_react.default.createElement(
+    "select",
+    {
+      className: "dsh-swarm-model-select",
+      "aria-label": t("roster.switchModelTitle", { name: member.name }),
+      value: pendingModel || modelCatalog.currentId,
+      disabled: isSwitchingModel,
+      onChange: (e) => setPendingModel(e.target.value)
+    },
+    modelCatalog.groups.map((grp) => /* @__PURE__ */ import_react.default.createElement("optgroup", { key: grp.key, label: grp.label }, grp.options.map((opt) => /* @__PURE__ */ import_react.default.createElement(
+      "option",
+      {
+        key: opt.id,
+        value: opt.id,
+        title: `${grp.label} \xB7 ${opt.displayName} (${opt.id})`
+      },
+      opt.displayName
+    ))))
+  ), /* @__PURE__ */ import_react.default.createElement(
+    "button",
+    {
+      type: "button",
+      className: "dsh-swarm-btn is-sm is-primary",
+      disabled: isSwitchingModel || !pendingModel || pendingModel === modelCatalog.currentId,
+      onClick: async () => {
+        const ok = await onSwitchModel(member.name, pendingModel);
+        if (ok) setEditingModel(false);
+      }
+    },
+    isSwitchingModel ? t("roster.switchingModel") : t("roster.switchModelConfirm")
+  ), /* @__PURE__ */ import_react.default.createElement(
+    "button",
+    {
+      type: "button",
+      className: "dsh-swarm-btn is-sm",
+      disabled: isSwitchingModel,
+      onClick: () => {
+        setPendingModel(modelCatalog.currentId);
+        setEditingModel(false);
+      }
+    },
+    t("roster.action.cancel")
+  ))), /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-member-foot" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "dsh-swarm-member-seq" }, member.lastPostSeq > 0 ? `${t("roster.lastPost", { seq: member.lastPostSeq })}${member.lastPostAt ? ` \xB7 ${formatRelativeTime(member.lastPostAt, t, now)}` : ""}` : t("roster.noPost")), /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-member-actions" }, clickable && /* @__PURE__ */ import_react.default.createElement(
     "button",
     {
       type: "button",
@@ -1208,6 +1327,20 @@ function MemberCard({
     },
     t("roster.action.chat"),
     " \u2197"
+  ), canSwitchModel && !editingModel && /* @__PURE__ */ import_react.default.createElement(
+    "button",
+    {
+      type: "button",
+      className: "dsh-swarm-btn is-sm",
+      title: t("roster.switchModelTooltip", { name: member.name }),
+      disabled: isSwitchingModel,
+      onClick: () => {
+        setPendingModel(modelCatalog.currentId);
+        setEditingModel(true);
+        if (!modelsLoaded) onRefreshModels?.();
+      }
+    },
+    t("roster.switchModel")
   ), !isCoord && member.state === "working" && /* @__PURE__ */ import_react.default.createElement(
     "button",
     {
@@ -1283,7 +1416,7 @@ function ScreenshotLightbox({ shots, index, sessionId, onSelectIndex, onClose, t
         alt: shot.caption || `Screenshot #${shot.seq}`
       }
     ),
-    /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-lightbox-bar" }, /* @__PURE__ */ import_react.default.createElement("div", { style: { minWidth: 0, flex: "1 1 auto" } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontWeight: 600 } }, "#", shot.seq, " \xB7 @", shot.author || "unknown", shot.ts ? ` \xB7 ${formatClock(shot.ts)}` : ""), shot.caption && /* @__PURE__ */ import_react.default.createElement("div", { style: { opacity: 0.85, fontSize: 12, marginTop: 2 } }, shot.caption)), /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-actions-row" }, shots.length > 1 && /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement(
+    /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-lightbox-bar" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-lightbox-meta" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-lightbox-author" }, "#", shot.seq, " \xB7 @", shot.author || "unknown", shot.ts ? ` \xB7 ${formatClock(shot.ts)}` : ""), shot.caption && /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-lightbox-caption" }, shot.caption)), /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-actions-row" }, shots.length > 1 && /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement(
       "button",
       {
         type: "button",
@@ -1318,9 +1451,10 @@ function SwarmTabTitle({ sessionId, useTabInfo, localeSource }) {
   }, [snap]);
   return /* @__PURE__ */ import_react.default.createElement("span", { className: "dsh-swarm-tab-title" }, /* @__PURE__ */ import_react.default.createElement(SwarmIcon, { size: 15, className: "dsh-swarm-tab-icon" }), /* @__PURE__ */ import_react.default.createElement("span", null, t("tabTitle")), workingCount > 0 && /* @__PURE__ */ import_react.default.createElement("span", { className: "dsh-swarm-tab-badge" }, workingCount));
 }
-function SwarmPane({ sessionId, useTabInfo, localeSource, sidebarRight }) {
+function SwarmPane({ sessionId: propSessionId, useTabInfo, localeSource, sidebarRight, hostSurface }) {
   const t = useSwarmT(localeSource);
   const tabInfo = typeof useTabInfo === "function" ? useTabInfo() : null;
+  const sessionId = propSessionId || tabInfo?.tab?.sessionId;
   const store = (0, import_react.useMemo)(() => getSessionStore(sessionId), [sessionId]);
   const snap = (0, import_react.useSyncExternalStore)(
     (0, import_react.useCallback)((cb) => store.subscribe(cb), [store]),
@@ -1525,8 +1659,13 @@ function SwarmPane({ sessionId, useTabInfo, localeSource, sidebarRight }) {
     setLightboxShots(shotsList);
     setLightboxIndex(idx >= 0 ? idx : 0);
   };
+  const rootSurfaceProps = {
+    className: "dsh-swarm-root",
+    "data-swarm-surface": hostSurface === "conversation-view" ? "conversation-view" : "sidebar-right",
+    ...hostSurface === "conversation-view" ? { "data-conversation-composer-overlay": "" } : {}
+  };
   if (!swarm) {
-    return /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-root", "data-dsh-swarm-pane": "empty" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-empty-wrap" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-empty-card" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-empty-emblem" }, /* @__PURE__ */ import_react.default.createElement(SwarmIcon, { size: 24 })), /* @__PURE__ */ import_react.default.createElement("h3", { className: "dsh-swarm-empty-title" }, snap.loading && !snap.loaded ? t("empty.loading") : t("empty.title")), /* @__PURE__ */ import_react.default.createElement("p", { className: "dsh-swarm-empty-sub" }, t("empty.subtitle")), /* @__PURE__ */ import_react.default.createElement("code", { className: "dsh-swarm-empty-cmd" }, t("empty.command")), /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-empty-badges" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "dsh-swarm-feature-pill" }, t("empty.badge.board")), /* @__PURE__ */ import_react.default.createElement("span", { className: "dsh-swarm-feature-pill" }, t("empty.badge.workspace")), /* @__PURE__ */ import_react.default.createElement("span", { className: "dsh-swarm-feature-pill" }, t("empty.badge.monitor")), /* @__PURE__ */ import_react.default.createElement("span", { className: "dsh-swarm-feature-pill" }, t("empty.badge.model"))), snap.error && /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-notice is-error", style: { margin: 0, width: "100%" } }, /* @__PURE__ */ import_react.default.createElement("span", null, snap.error)), /* @__PURE__ */ import_react.default.createElement(
+    return /* @__PURE__ */ import_react.default.createElement("div", { ...rootSurfaceProps, "data-dsh-swarm-pane": "empty" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-empty-wrap" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-empty-card" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-empty-emblem" }, /* @__PURE__ */ import_react.default.createElement(SwarmIcon, { size: 24 })), /* @__PURE__ */ import_react.default.createElement("h3", { className: "dsh-swarm-empty-title" }, snap.loading && !snap.loaded ? t("empty.loading") : t("empty.title")), /* @__PURE__ */ import_react.default.createElement("p", { className: "dsh-swarm-empty-sub" }, t("empty.subtitle")), /* @__PURE__ */ import_react.default.createElement("code", { className: "dsh-swarm-empty-cmd" }, t("empty.command")), /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-empty-badges" }, /* @__PURE__ */ import_react.default.createElement("span", { className: "dsh-swarm-feature-pill" }, t("empty.badge.board")), /* @__PURE__ */ import_react.default.createElement("span", { className: "dsh-swarm-feature-pill" }, t("empty.badge.workspace")), /* @__PURE__ */ import_react.default.createElement("span", { className: "dsh-swarm-feature-pill" }, t("empty.badge.monitor")), /* @__PURE__ */ import_react.default.createElement("span", { className: "dsh-swarm-feature-pill" }, t("empty.badge.model"))), snap.error && /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-notice is-error is-full" }, /* @__PURE__ */ import_react.default.createElement("span", null, snap.error)), /* @__PURE__ */ import_react.default.createElement(
       "button",
       {
         type: "button",
@@ -1548,7 +1687,7 @@ function SwarmPane({ sessionId, useTabInfo, localeSource, sidebarRight }) {
     "@coordinator",
     ...members.filter((m) => m.role !== "coordinator" && m.state !== "killed").slice(0, 5).map((m) => `@${m.name}`)
   ];
-  return /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-root", "data-dsh-swarm-pane": "active" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-header" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-header-top" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-title-group" }, editingTitle ? /* @__PURE__ */ import_react.default.createElement("form", { className: "dsh-swarm-title-edit-form", onSubmit: handleSaveTitle }, /* @__PURE__ */ import_react.default.createElement(
+  return /* @__PURE__ */ import_react.default.createElement("div", { ...rootSurfaceProps, "data-dsh-swarm-pane": "active" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-header" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-header-top" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-title-group" }, editingTitle ? /* @__PURE__ */ import_react.default.createElement("form", { className: "dsh-swarm-title-edit-form", onSubmit: handleSaveTitle }, /* @__PURE__ */ import_react.default.createElement(
     "input",
     {
       type: "text",
@@ -1697,6 +1836,7 @@ function SwarmPane({ sessionId, useTabInfo, localeSource, sidebarRight }) {
       taskText: swarm.plan?.tasks?.[m.name] || "",
       rootSessionId: swarm.rootSessionId,
       models: snap.models,
+      modelsLoaded: snap.modelsLoaded,
       busyAction,
       killConfirm,
       onRequestKill: (name) => setKillConfirm(name),
@@ -1706,7 +1846,13 @@ function SwarmPane({ sessionId, useTabInfo, localeSource, sidebarRight }) {
         setKillConfirm(null);
       },
       onInterrupt: (name) => runAction(`interrupt:${name}`, { op: "interrupt", name }),
-      onSwitchModel: (name, model) => runAction(`model:${name}`, { op: "switchModel", name, model }),
+      onSwitchModel: async (name, model) => {
+        const res = await runAction(`model:${name}`, { op: "switchModel", name, model });
+        return Boolean(res);
+      },
+      onRefreshModels: () => {
+        void store.loadModels(true);
+      },
       onOpenChat: openMemberChat,
       t,
       now
@@ -1803,8 +1949,7 @@ function SwarmPane({ sessionId, useTabInfo, localeSource, sidebarRight }) {
     {
       key: tok,
       type: "button",
-      className: "dsh-swarm-chip-btn",
-      style: { height: 22, fontSize: 11, padding: "0 7px" },
+      className: "dsh-swarm-chip-btn is-sm",
       onClick: () => insertMention(tok)
     },
     tok
@@ -1841,7 +1986,7 @@ function SwarmPane({ sessionId, useTabInfo, localeSource, sidebarRight }) {
       onClick: () => setShotSortNewest((v) => !v)
     },
     shotSortNewest ? t("timeline.sortNewest") : t("timeline.sortChrono")
-  )), sortedTimelineShots.length === 0 ? /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-empty-wrap" }, /* @__PURE__ */ import_react.default.createElement("p", { className: "dsh-swarm-empty-sub", style: { textAlign: "center", maxWidth: 320 } }, t("timeline.empty"))) : /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-timeline-grid" }, sortedTimelineShots.map((shot) => /* @__PURE__ */ import_react.default.createElement(
+  )), sortedTimelineShots.length === 0 ? /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-empty-wrap" }, /* @__PURE__ */ import_react.default.createElement("p", { className: "dsh-swarm-empty-sub is-centered" }, t("timeline.empty"))) : /* @__PURE__ */ import_react.default.createElement("div", { className: "dsh-swarm-timeline-grid" }, sortedTimelineShots.map((shot) => /* @__PURE__ */ import_react.default.createElement(
     "button",
     {
       key: shot.id,
@@ -2047,56 +2192,45 @@ function registerSessionPanelSwarm(ctx, localeSource) {
 var STYLE_OWNER_ID = "dsh-swarm";
 var SWARM_CSS = `
 .dsh-swarm-root {
-  --sw-bg: var(--dsw-alias-bg-base, #ffffff);
-  --sw-surface: var(--dsw-alias-bg-layer-1, #ffffff);
-  --sw-surface-2: var(--dsw-alias-bg-layer-2, #f7f8fa);
-  --sw-surface-3: var(--dsw-alias-bg-layer-3, #eef1f5);
-  --sw-card: var(--dsw-alias-card-fill, #fafbfc);
-  --sw-card-hover: var(--dsw-alias-card-fill-hover, #f2f4f7);
-  --sw-border: var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1));
-  --sw-border-subtle: var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.06));
-  --sw-border-strong: var(--dsw-alias-border-l3, rgba(0, 0, 0, 0.14));
-  --sw-ink: var(--dsw-alias-label-primary, #14161a);
-  --sw-ink-2: var(--dsw-alias-label-secondary, #4b5563);
-  --sw-ink-3: var(--dsw-alias-label-tertiary, #737b86);
-  --sw-ink-cap: var(--dsw-alias-label-caption, #9ca3af);
-  --sw-accent: var(--dsw-static-deepseek-500, #4176e6);
-  --sw-accent-soft: color-mix(in srgb, var(--sw-accent) 12%, transparent);
-  --sw-accent-border: color-mix(in srgb, var(--sw-accent) 32%, var(--sw-border));
-  --sw-hover: var(--dsw-alias-interactive-bg-hover, rgba(38, 49, 72, 0.06));
-  --sw-active: var(--dsw-alias-interactive-bg-active, rgba(38, 49, 72, 0.1));
-  --sw-green: var(--dsw-alias-state-success-primary, #22c55e);
-  --sw-green-soft: color-mix(in srgb, var(--sw-green) 13%, transparent);
-  --sw-amber: var(--dsw-alias-state-warn-primary, #f59e0b);
-  --sw-amber-ink: var(--dsw-alias-state-warn-label, #d97706);
-  --sw-amber-soft: color-mix(in srgb, var(--sw-amber) 14%, transparent);
-  --sw-red: var(--dsw-alias-state-error-primary, #ef4444);
-  --sw-red-soft: color-mix(in srgb, var(--sw-red) 12%, transparent);
-  --sw-violet: var(--dsw-alias-state-done-primary, #7c3aed);
-  --sw-violet-soft: color-mix(in srgb, var(--sw-violet) 12%, transparent);
-  --sw-font: var(--dsw-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif);
-  --sw-code-font: var(--ds-font-family-code, "SF Mono", "JetBrains Mono", Consolas, monospace);
-  --sw-radius-sm: var(--dsw-radius-sm, 8px);
-  --sw-radius-md: var(--dsw-radius-md, 12px);
-  --sw-radius-lg: var(--dsw-radius-lg, 16px);
-
+  position: relative;
+  isolation: isolate;
   display: flex;
   flex-direction: column;
+  width: 100%;
   height: 100%;
   min-height: 0;
   min-width: 0;
-  background: var(--sw-bg);
-  color: var(--sw-ink);
-  font-family: var(--sw-font);
-  font-size: 13px;
-  line-height: 1.45;
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+  font: var(--dsw-font-xs-13);
   overflow: hidden;
+}
+
+/* When mounted inside DSH conversation.view with composer overlay, reserve
+   bottom clearance so the floating chat composer never covers Swarm controls. */
+.dsh-swarm-root[data-conversation-composer-overlay] {
+  background: var(--dsw-alias-bg-base);
+  padding-bottom: calc(var(--dsh-composer-height, 152px) + 8px);
 }
 
 .dsh-swarm-root *,
 .dsh-swarm-root *::before,
 .dsh-swarm-root *::after {
   box-sizing: border-box;
+}
+
+.dsh-swarm-root ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.dsh-swarm-root ::-webkit-scrollbar-thumb {
+  background: var(--dsw-alias-scrollbar-bg-l2);
+  border-radius: 9999px;
+}
+
+.dsh-swarm-root ::-webkit-scrollbar-thumb:hover {
+  background: var(--dsw-alias-scrollbar-hover-l2);
 }
 
 /* Tab Title Chip */
@@ -2109,7 +2243,7 @@ var SWARM_CSS = `
 
 .dsh-swarm-tab-icon {
   flex: none;
-  color: var(--dsw-alias-label-tertiary, #737b86);
+  color: var(--dsw-alias-label-tertiary);
 }
 
 .dsh-swarm-tab-badge {
@@ -2119,22 +2253,24 @@ var SWARM_CSS = `
   min-width: 16px;
   height: 16px;
   padding: 0 5px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--dsw-alias-state-success-primary, #22c55e) 16%, transparent);
-  color: var(--dsw-alias-state-success-primary, #22c55e);
-  font-size: 11px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 16%, transparent);
+  color: var(--dsw-alias-state-success-primary);
+  font: var(--dsw-font-xxxs-strong-11);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
 /* Empty State */
 .dsh-swarm-empty-wrap {
-  flex: 1 1 auto;
+  flex: 1 1 0;
+  min-height: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 24px 18px;
   overflow-y: auto;
+  overscroll-behavior-y: none;
 }
 
 .dsh-swarm-empty-card {
@@ -2145,46 +2281,51 @@ var SWARM_CSS = `
   align-items: center;
   text-align: center;
   gap: 12px;
-  padding: 26px 22px;
-  border-radius: var(--sw-radius-lg);
-  background: var(--sw-card);
-  border: 1px solid var(--sw-border);
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04);
+  padding: 24px 22px;
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsw-alias-card-fill);
+  border: 1px solid var(--dsw-alias-border-l2);
+  box-shadow: 0 4px 20px var(--dsw-alias-bg-mask-2);
 }
 
 .dsh-swarm-empty-emblem {
   width: 48px;
   height: 48px;
-  border-radius: 14px;
+  border-radius: var(--dsw-radius-md);
   display: grid;
   place-items: center;
-  background: var(--sw-accent-soft);
-  color: var(--sw-accent);
-  border: 1px solid var(--sw-accent-border);
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent);
+  color: var(--dsw-alias-state-business-primary);
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-business-primary) 28%, var(--dsw-alias-border-l2));
 }
 
 .dsh-swarm-empty-title {
   margin: 0;
-  font-size: 15px;
+  font: var(--dsw-font-markdown-h4);
   font-weight: 600;
-  color: var(--sw-ink);
+  color: var(--dsw-alias-label-primary);
 }
 
 .dsh-swarm-empty-sub {
   margin: 0;
-  font-size: 12.5px;
-  color: var(--sw-ink-2);
+  font: var(--dsw-font-xxs-12);
+  color: var(--dsw-alias-label-secondary);
+}
+
+.dsh-swarm-empty-sub.is-centered {
+  text-align: center;
+  max-width: 320px;
 }
 
 .dsh-swarm-empty-cmd {
   width: 100%;
   padding: 9px 12px;
-  border-radius: var(--sw-radius-sm);
-  background: var(--sw-surface-2);
-  border: 1px solid var(--sw-border-subtle);
-  font-family: var(--sw-code-font);
-  font-size: 12px;
-  color: var(--sw-ink);
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-layer-2);
+  border: 1px solid var(--dsw-alias-border-l1);
+  font-family: var(--dsw-font-markdown-code-font-family);
+  font-size: var(--dsw-font-xxs-12-font-size);
+  color: var(--dsw-alias-label-primary);
   user-select: all;
 }
 
@@ -2201,12 +2342,11 @@ var SWARM_CSS = `
   align-items: center;
   gap: 5px;
   padding: 3px 9px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--sw-ink-2);
-  background: var(--sw-surface-2);
-  border: 1px solid var(--sw-border-subtle);
+  border-radius: 9999px;
+  font: var(--dsw-font-xxxs-strong-11);
+  color: var(--dsw-alias-label-secondary);
+  background: var(--dsw-alias-bg-layer-2);
+  border: 1px solid var(--dsw-alias-border-l1);
 }
 
 /* Header */
@@ -2216,8 +2356,8 @@ var SWARM_CSS = `
   flex-direction: column;
   gap: 8px;
   padding: 12px 14px 10px;
-  border-bottom: 1px solid var(--sw-border-subtle);
-  background: var(--sw-surface);
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-layer-1);
 }
 
 .dsh-swarm-header-top {
@@ -2238,9 +2378,9 @@ var SWARM_CSS = `
 
 .dsh-swarm-title {
   margin: 0;
-  font-size: 14px;
+  font: var(--dsw-font-s-strong-14);
   font-weight: 600;
-  color: var(--sw-ink);
+  color: var(--dsw-alias-label-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2258,19 +2398,18 @@ var SWARM_CSS = `
   width: 100%;
   min-width: 0;
   padding: 4px 8px;
-  border-radius: 7px;
-  border: 1px solid var(--sw-border);
-  background: var(--sw-surface-2);
-  color: var(--sw-ink);
-  font-family: inherit;
-  font-size: 12.5px;
+  border-radius: var(--dsw-radius-sm);
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-primary);
+  font: var(--dsw-font-xxs-12);
   outline: none;
   transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 
 .dsh-swarm-input:focus {
-  border-color: var(--sw-accent);
-  box-shadow: 0 0 0 2px var(--sw-accent-soft);
+  border-color: var(--dsw-alias-state-business-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-state-business-primary) 16%, transparent);
 }
 
 .dsh-swarm-header-meta {
@@ -2293,39 +2432,37 @@ var SWARM_CSS = `
   align-items: center;
   gap: 5px;
   padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 1.4;
-  border: 1px solid var(--sw-border-subtle);
-  background: var(--sw-surface-2);
-  color: var(--sw-ink-2);
+  border-radius: 9999px;
+  font: var(--dsw-font-xxxs-strong-11);
+  border: 1px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-secondary);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .dsh-swarm-pill.is-working {
-  background: var(--sw-green-soft);
-  border-color: color-mix(in srgb, var(--sw-green) 30%, transparent);
-  color: var(--sw-green);
+  background: var(--dsw-alias-state-success-tertiary);
+  border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary) 30%, transparent);
+  color: var(--dsw-alias-state-success-primary);
 }
 
 .dsh-swarm-pill.is-waiting {
-  background: var(--sw-amber-soft);
-  border-color: color-mix(in srgb, var(--sw-amber) 30%, transparent);
-  color: var(--sw-amber-ink);
+  background: var(--dsw-alias-state-warn-tertiary);
+  border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 30%, transparent);
+  color: var(--dsw-alias-state-warn-label);
 }
 
 .dsh-swarm-pill.is-done {
-  background: var(--sw-violet-soft);
-  border-color: color-mix(in srgb, var(--sw-violet) 28%, transparent);
-  color: var(--sw-violet);
+  background: color-mix(in srgb, var(--dsw-alias-state-done-primary) 14%, transparent);
+  border-color: color-mix(in srgb, var(--dsw-alias-state-done-primary) 30%, transparent);
+  color: var(--dsw-alias-state-done-primary);
 }
 
 .dsh-swarm-pill.is-seq {
-  font-family: var(--sw-code-font);
-  font-size: 11px;
-  color: var(--sw-ink-3);
+  font-family: var(--dsw-font-markdown-code-font-family);
+  font-size: var(--dsw-font-xxxs-11-font-size);
+  color: var(--dsw-alias-label-tertiary);
 }
 
 .dsh-swarm-actions-row {
@@ -2339,34 +2476,34 @@ var SWARM_CSS = `
 .dsh-swarm-dot {
   width: 7px;
   height: 7px;
-  border-radius: 50%;
+  border-radius: 9999px;
   flex: none;
   display: inline-block;
-  background: var(--sw-ink-3);
+  background: var(--dsw-alias-state-idle-primary);
 }
 
 .dsh-swarm-dot.working {
-  background: var(--sw-green);
-  box-shadow: 0 0 0 0 color-mix(in srgb, var(--sw-green) 50%, transparent);
+  background: var(--dsw-alias-state-success-primary);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--dsw-alias-state-success-primary) 50%, transparent);
   animation: dsh-swarm-pulse 1.8s ease-out infinite;
 }
 
 .dsh-swarm-dot.waiting {
-  background: var(--sw-amber);
+  background: var(--dsw-alias-state-warn-primary);
 }
 
 .dsh-swarm-dot.stopped {
-  background: var(--sw-ink-3);
+  background: var(--dsw-alias-state-idle-primary);
   opacity: 0.65;
 }
 
 .dsh-swarm-dot.killed {
-  background: var(--sw-red);
+  background: var(--dsw-alias-state-error-primary);
   opacity: 0.55;
 }
 
 @keyframes dsh-swarm-pulse {
-  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--sw-green) 55%, transparent); }
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--dsw-alias-state-success-primary) 55%, transparent); }
   70% { box-shadow: 0 0 0 5px transparent; }
   100% { box-shadow: 0 0 0 0 transparent; }
 }
@@ -2385,22 +2522,20 @@ var SWARM_CSS = `
   gap: 4px;
   height: 26px;
   padding: 0 9px;
-  border-radius: 7px;
-  border: 1px solid var(--sw-border);
-  background: var(--sw-surface-2);
-  color: var(--sw-ink-2);
-  font-family: inherit;
-  font-size: 11.5px;
-  font-weight: 500;
+  border-radius: var(--dsw-radius-sm);
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-secondary);
+  font: var(--dsw-font-xxs-strong-12);
   cursor: pointer;
   white-space: nowrap;
   transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
 }
 
 .dsh-swarm-btn:hover:not(:disabled) {
-  background: var(--sw-hover);
-  color: var(--sw-ink);
-  border-color: var(--sw-border-strong);
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+  border-color: var(--dsw-alias-border-l3);
 }
 
 .dsh-swarm-btn:disabled {
@@ -2414,33 +2549,33 @@ var SWARM_CSS = `
 }
 
 .dsh-swarm-btn.is-primary {
-  background: var(--sw-accent);
-  border-color: var(--sw-accent);
-  color: #ffffff;
+  background: var(--dsw-alias-button-primary-fill);
+  border-color: var(--dsw-alias-button-primary-fill);
+  color: var(--dsw-alias-label-primary-foreground);
 }
 
 .dsh-swarm-btn.is-primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--sw-accent) 88%, #000000);
-  border-color: color-mix(in srgb, var(--sw-accent) 88%, #000000);
-  color: #ffffff;
+  background: var(--dsw-alias-button-primary-hover);
+  border-color: var(--dsw-alias-button-primary-hover);
+  color: var(--dsw-alias-label-primary-foreground);
 }
 
 .dsh-swarm-btn.is-danger {
-  color: var(--sw-red);
-  border-color: color-mix(in srgb, var(--sw-red) 34%, var(--sw-border));
-  background: var(--sw-red-soft);
+  color: var(--dsw-alias-state-error-primary);
+  border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 34%, var(--dsw-alias-border-l2));
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent);
 }
 
 .dsh-swarm-btn.is-danger:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--sw-red) 20%, transparent);
-  color: var(--sw-red);
+  background: var(--dsw-alias-interactive-bg-hover-danger);
+  color: var(--dsw-alias-state-error-primary);
 }
 
 .dsh-swarm-btn.is-sm {
   height: 23px;
   padding: 0 7px;
-  font-size: 11px;
-  border-radius: 6px;
+  font: var(--dsw-font-xxxs-strong-11);
+  border-radius: var(--dsw-radius-xs);
 }
 
 /* Segmented Navigation */
@@ -2449,9 +2584,9 @@ var SWARM_CSS = `
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 3px;
   padding: 3px;
-  border-radius: 10px;
-  background: var(--sw-surface-2);
-  border: 1px solid var(--sw-border-subtle);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-2);
+  border: 1px solid var(--dsw-alias-border-l1);
 }
 
 .dsh-swarm-seg-btn {
@@ -2462,71 +2597,75 @@ var SWARM_CSS = `
   height: 28px;
   padding: 0 8px;
   border: 1px solid transparent;
-  border-radius: 7px;
+  border-radius: var(--dsw-radius-sm);
   background: transparent;
-  color: var(--sw-ink-2);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
+  color: var(--dsw-alias-label-secondary);
+  font: var(--dsw-font-xxs-strong-12);
   cursor: pointer;
   white-space: nowrap;
   transition: background 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
 }
 
 .dsh-swarm-seg-btn:hover:not(.is-active) {
-  color: var(--sw-ink);
-  background: color-mix(in srgb, var(--sw-surface) 55%, transparent);
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
 }
 
 .dsh-swarm-seg-btn.is-active {
-  background: var(--sw-surface);
-  color: var(--sw-ink);
+  background: var(--dsw-alias-button-ghost-active-fill);
+  color: var(--dsw-alias-label-primary);
   font-weight: 600;
-  border-color: var(--sw-border-subtle);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  border-color: var(--dsw-alias-button-ghost-active-border);
+  box-shadow: 0 1px 3px var(--dsw-alias-bg-mask-2);
 }
 
 .dsh-swarm-seg-count {
   padding: 0 5px;
-  border-radius: 999px;
-  font-size: 10.5px;
+  border-radius: 9999px;
+  font: var(--dsw-font-xxxs-strong-11);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  background: var(--sw-surface-3);
-  color: var(--sw-ink-2);
+  background: var(--dsw-alias-bg-layer-3);
+  color: var(--dsw-alias-label-secondary);
 }
 
 .dsh-swarm-seg-btn.is-active .dsh-swarm-seg-count {
-  background: var(--sw-accent-soft);
-  color: var(--sw-accent);
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 14%, transparent);
+  color: var(--dsw-alias-state-business-primary);
 }
 
 /* Notice banner */
 .dsh-swarm-notice {
   margin: 8px 14px 0;
   padding: 7px 10px;
-  border-radius: 8px;
-  font-size: 12px;
+  border-radius: var(--dsw-radius-sm);
+  font: var(--dsw-font-xxs-12);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  background: var(--sw-accent-soft);
-  border: 1px solid var(--sw-accent-border);
-  color: var(--sw-ink);
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-business-primary) 28%, var(--dsw-alias-border-l2));
+  color: var(--dsw-alias-label-primary);
 }
 
 .dsh-swarm-notice.is-error {
-  background: var(--sw-red-soft);
-  border-color: color-mix(in srgb, var(--sw-red) 35%, transparent);
-  color: var(--sw-red);
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 12%, transparent);
+  border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 35%, transparent);
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.dsh-swarm-notice.is-full {
+  margin: 0;
+  width: 100%;
 }
 
 /* Scrollable body */
 .dsh-swarm-body {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior-y: none;
   padding: 12px 14px 16px;
   display: flex;
   flex-direction: column;
@@ -2548,10 +2687,10 @@ var SWARM_CSS = `
 
 .dsh-swarm-section-title {
   margin: 0;
-  font-size: 11.5px;
+  font: var(--dsw-font-xxxs-strong-11);
   font-weight: 600;
   letter-spacing: 0.02em;
-  color: var(--sw-ink-3);
+  color: var(--dsw-alias-label-tertiary);
   text-transform: uppercase;
 }
 
@@ -2559,10 +2698,8 @@ var SWARM_CSS = `
   border: none;
   background: transparent;
   padding: 0;
-  color: var(--sw-accent);
-  font-family: inherit;
-  font-size: 11.5px;
-  font-weight: 500;
+  color: var(--dsw-alias-link);
+  font: var(--dsw-font-xxxs-strong-11);
   cursor: pointer;
 }
 
@@ -2577,9 +2714,9 @@ var SWARM_CSS = `
   flex-direction: column;
   gap: 8px;
   padding: 12px 14px;
-  border-radius: var(--sw-radius-md);
-  background: var(--sw-card);
-  border: 1px solid var(--sw-border);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-card-fill);
+  border: 1px solid var(--dsw-alias-border-l2);
   overflow: hidden;
 }
 
@@ -2590,48 +2727,47 @@ var SWARM_CSS = `
   left: 0;
   right: 0;
   height: 2px;
-  background: linear-gradient(90deg, var(--sw-accent), var(--sw-green));
+  background: linear-gradient(90deg, var(--dsw-alias-state-business-primary), var(--dsw-alias-state-success-primary));
   opacity: 0.85;
 }
 
 .dsh-swarm-goal-eyebrow {
-  font-size: 11px;
+  font: var(--dsw-font-xxxs-strong-11);
   font-weight: 600;
-  color: var(--sw-accent);
+  color: var(--dsw-alias-state-business-primary);
   letter-spacing: 0.03em;
 }
 
 .dsh-swarm-goal-title {
   margin: 0;
-  font-size: 14.5px;
+  font: var(--dsw-font-markdown-h4);
   font-weight: 600;
-  color: var(--sw-ink);
+  color: var(--dsw-alias-label-primary);
   line-height: 1.35;
 }
 
 .dsh-swarm-goal-line {
   margin: 0;
-  font-size: 12.5px;
-  color: var(--sw-ink-2);
-  line-height: 1.45;
+  font: var(--dsw-font-xxs-12);
+  color: var(--dsw-alias-label-secondary);
 }
 
 .dsh-swarm-progress-track {
   display: flex;
   height: 5px;
-  border-radius: 999px;
+  border-radius: 9999px;
   overflow: hidden;
-  background: var(--sw-surface-3);
+  background: var(--dsw-alias-bg-layer-3);
   gap: 1px;
 }
 
-.dsh-swarm-progress-seg.working { background: var(--sw-green); }
-.dsh-swarm-progress-seg.waiting { background: var(--sw-amber); }
-.dsh-swarm-progress-seg.stopped { background: var(--sw-ink-3); opacity: 0.5; }
+.dsh-swarm-progress-seg.working { background: var(--dsw-alias-state-success-primary); }
+.dsh-swarm-progress-seg.waiting { background: var(--dsw-alias-state-warn-primary); }
+.dsh-swarm-progress-seg.stopped { background: var(--dsw-alias-state-idle-primary); opacity: 0.5; }
 
 .dsh-swarm-goal-foot {
-  font-size: 11.5px;
-  color: var(--sw-ink-3);
+  font: var(--dsw-font-xxxs-11);
+  color: var(--dsw-alias-label-tertiary);
   font-variant-numeric: tabular-nums;
 }
 
@@ -2647,22 +2783,22 @@ var SWARM_CSS = `
   flex-direction: column;
   gap: 8px;
   padding: 11px 12px;
-  border-radius: var(--sw-radius-md);
-  background: var(--sw-card);
-  border: 1px solid var(--sw-border);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-card-fill);
+  border: 1px solid var(--dsw-alias-border-l2);
 }
 
 .dsh-swarm-thread-title {
   margin: 0;
-  font-size: 13px;
+  font: var(--dsw-font-xs-strong-13);
   font-weight: 600;
-  color: var(--sw-ink);
+  color: var(--dsw-alias-label-primary);
 }
 
 .dsh-swarm-thread-goal {
   margin: 2px 0 0;
-  font-size: 12px;
-  color: var(--sw-ink-2);
+  font: var(--dsw-font-xxs-12);
+  color: var(--dsw-alias-label-secondary);
 }
 
 .dsh-swarm-thread-tasks {
@@ -2679,12 +2815,11 @@ var SWARM_CSS = `
   width: 100%;
   text-align: left;
   padding: 6px 9px;
-  border-radius: 8px;
-  border: 1px solid var(--sw-border-subtle);
-  background: var(--sw-surface);
-  color: var(--sw-ink);
-  font-family: inherit;
-  font-size: 12px;
+  border-radius: var(--dsw-radius-sm);
+  border: 1px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  font: var(--dsw-font-xxs-12);
   transition: background 120ms ease, border-color 120ms ease;
 }
 
@@ -2693,8 +2828,8 @@ var SWARM_CSS = `
 }
 
 .dsh-swarm-member-chip.is-clickable:hover {
-  background: var(--sw-hover);
-  border-color: var(--sw-accent-border);
+  background: var(--dsw-alias-interactive-bg-hover);
+  border-color: color-mix(in srgb, var(--dsw-alias-state-business-primary) 34%, var(--dsw-alias-border-l2));
 }
 
 .dsh-swarm-member-chip.is-killed {
@@ -2710,10 +2845,10 @@ var SWARM_CSS = `
 }
 
 .dsh-swarm-member-chip-name {
-  font-family: var(--sw-code-font);
-  font-size: 11.5px;
+  font-family: var(--dsw-font-markdown-code-font-family);
+  font-size: var(--dsw-font-xxxs-11-font-size);
   font-weight: 600;
-  color: var(--sw-ink);
+  color: var(--dsw-alias-label-primary);
   flex: none;
 }
 
@@ -2722,7 +2857,7 @@ var SWARM_CSS = `
 }
 
 .dsh-swarm-member-chip-task {
-  color: var(--sw-ink-2);
+  color: var(--dsw-alias-label-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2730,8 +2865,8 @@ var SWARM_CSS = `
 
 .dsh-swarm-member-chip-arrow {
   flex: none;
-  color: var(--sw-ink-3);
-  font-size: 11px;
+  color: var(--dsw-alias-label-tertiary);
+  font: var(--dsw-font-xxxs-11);
 }
 
 /* Roster Cards */
@@ -2746,14 +2881,14 @@ var SWARM_CSS = `
   flex-direction: column;
   gap: 7px;
   padding: 10px 12px;
-  border-radius: var(--sw-radius-md);
-  background: var(--sw-card);
-  border: 1px solid var(--sw-border);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-card-fill);
+  border: 1px solid var(--dsw-alias-border-l2);
   transition: border-color 140ms ease;
 }
 
 .dsh-swarm-member-card.is-working {
-  border-color: color-mix(in srgb, var(--sw-green) 32%, var(--sw-border));
+  border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary) 34%, var(--dsw-alias-border-l2));
 }
 
 .dsh-swarm-member-card.is-killed {
@@ -2776,10 +2911,10 @@ var SWARM_CSS = `
 }
 
 .dsh-swarm-member-name {
-  font-family: var(--sw-code-font);
-  font-size: 12.5px;
+  font-family: var(--dsw-font-markdown-code-font-family);
+  font-size: var(--dsw-font-xxs-12-font-size);
   font-weight: 600;
-  color: var(--sw-ink);
+  color: var(--dsw-alias-label-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2787,22 +2922,22 @@ var SWARM_CSS = `
 
 .dsh-swarm-member-card.is-killed .dsh-swarm-member-name {
   text-decoration: line-through;
-  color: var(--sw-ink-3);
+  color: var(--dsw-alias-label-tertiary);
 }
 
 .dsh-swarm-role-tag {
-  font-size: 10.5px;
+  font: var(--dsw-font-xxxs-11);
   padding: 1px 6px;
-  border-radius: 5px;
-  background: var(--sw-surface-3);
-  color: var(--sw-ink-2);
+  border-radius: var(--dsw-radius-xs);
+  background: var(--dsw-alias-bg-layer-3);
+  color: var(--dsw-alias-label-secondary);
   flex: none;
 }
 
 .dsh-swarm-member-brief {
   margin: 0;
-  font-size: 12px;
-  color: var(--sw-ink-2);
+  font: var(--dsw-font-xxs-12);
+  color: var(--dsw-alias-label-secondary);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -2821,11 +2956,11 @@ var SWARM_CSS = `
   align-items: center;
   gap: 4px;
   padding: 1px 6px;
-  border-radius: 5px;
-  font-size: 11px;
-  background: var(--sw-surface-2);
-  border: 1px solid var(--sw-border-subtle);
-  color: var(--sw-ink-2);
+  border-radius: var(--dsw-radius-xs);
+  font: var(--dsw-font-xxxs-11);
+  background: var(--dsw-alias-bg-layer-2);
+  border: 1px solid var(--dsw-alias-border-l1);
+  color: var(--dsw-alias-label-secondary);
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2833,21 +2968,63 @@ var SWARM_CSS = `
 }
 
 .dsh-swarm-tag.is-channel {
-  color: var(--sw-accent);
-  background: var(--sw-accent-soft);
+  color: var(--dsw-alias-state-business-primary);
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent);
   border-color: transparent;
 }
 
+.dsh-swarm-tag.is-model {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-layer-2);
+}
+
+/* Scoped Per-Worker Model Editor */
+.dsh-swarm-model-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-layer-2);
+  border: 1px solid var(--dsw-alias-border-l2);
+}
+
+.dsh-swarm-model-editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.dsh-swarm-model-editor-title {
+  font: var(--dsw-font-xxxs-strong-11);
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+}
+
+.dsh-swarm-model-editor-hint {
+  font: var(--dsw-font-xxxs-11);
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.dsh-swarm-model-editor-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
 .dsh-swarm-model-select {
-  height: 22px;
-  max-width: 190px;
-  padding: 0 6px;
-  border-radius: 5px;
-  border: 1px solid var(--sw-border);
-  background: var(--sw-surface);
-  color: var(--sw-ink);
-  font-family: var(--sw-code-font);
-  font-size: 11px;
+  flex: 1 1 180px;
+  min-width: 0;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: var(--dsw-radius-xs);
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  font-family: var(--dsw-font-markdown-code-font-family);
+  font-size: var(--dsw-font-xxxs-11-font-size);
   cursor: pointer;
 }
 
@@ -2857,12 +3034,12 @@ var SWARM_CSS = `
   justify-content: space-between;
   gap: 8px;
   padding-top: 4px;
-  border-top: 1px solid var(--sw-border-subtle);
+  border-top: 1px solid var(--dsw-alias-border-l1);
 }
 
 .dsh-swarm-member-seq {
-  font-size: 11px;
-  color: var(--sw-ink-3);
+  font: var(--dsw-font-xxxs-11);
+  color: var(--dsw-alias-label-tertiary);
   font-variant-numeric: tabular-nums;
 }
 
@@ -2870,6 +3047,8 @@ var SWARM_CSS = `
   display: flex;
   align-items: center;
   gap: 5px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 /* Screenshot Filmstrip & Timeline */
@@ -2887,10 +3066,10 @@ var SWARM_CSS = `
   scroll-snap-align: start;
   display: flex;
   flex-direction: column;
-  border-radius: 9px;
+  border-radius: var(--dsw-radius-sm);
   overflow: hidden;
-  border: 1px solid var(--sw-border);
-  background: var(--sw-card);
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-card-fill);
   cursor: pointer;
   padding: 0;
   text-align: left;
@@ -2900,14 +3079,14 @@ var SWARM_CSS = `
 
 .dsh-swarm-shot-card:hover {
   transform: translateY(-1px);
-  border-color: var(--sw-accent-border);
+  border-color: color-mix(in srgb, var(--dsw-alias-state-business-primary) 34%, var(--dsw-alias-border-l2));
 }
 
 .dsh-swarm-shot-thumb-wrap {
   position: relative;
   width: 100%;
   aspect-ratio: 16 / 10;
-  background: var(--sw-surface-3);
+  background: var(--dsw-alias-bg-layer-3);
   overflow: hidden;
 }
 
@@ -2932,11 +3111,10 @@ var SWARM_CSS = `
 
 .dsh-swarm-shot-badge {
   padding: 1px 6px;
-  border-radius: 999px;
-  background: rgba(15, 17, 21, 0.72);
-  color: #ffffff;
-  font-size: 10px;
-  font-weight: 500;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--dsw-alias-hovercard-bg) 82%, transparent);
+  color: var(--dsw-alias-hovercard-label-primary);
+  font: var(--dsw-font-xxxs-strong-11);
   backdrop-filter: blur(6px);
   max-width: 100%;
   overflow: hidden;
@@ -2946,8 +3124,8 @@ var SWARM_CSS = `
 
 .dsh-swarm-shot-caption {
   padding: 6px 8px;
-  font-size: 11.5px;
-  color: var(--sw-ink-2);
+  font: var(--dsw-font-xxxs-11);
+  color: var(--dsw-alias-label-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2967,7 +3145,7 @@ var SWARM_CSS = `
 
 /* Board View */
 .dsh-swarm-board-wrap {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -2980,8 +3158,8 @@ var SWARM_CSS = `
   flex-direction: column;
   gap: 7px;
   padding: 10px 14px;
-  border-bottom: 1px solid var(--sw-border-subtle);
-  background: var(--sw-surface);
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-layer-1);
 }
 
 .dsh-swarm-channel-row {
@@ -3000,26 +3178,29 @@ var SWARM_CSS = `
   flex: none;
   height: 24px;
   padding: 0 9px;
-  border-radius: 999px;
-  border: 1px solid var(--sw-border);
-  background: var(--sw-surface-2);
-  color: var(--sw-ink-2);
-  font-family: inherit;
-  font-size: 11.5px;
-  font-weight: 500;
+  border-radius: 9999px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-secondary);
+  font: var(--dsw-font-xxxs-strong-11);
   cursor: pointer;
   white-space: nowrap;
 }
 
+.dsh-swarm-chip-btn.is-sm {
+  height: 22px;
+  padding: 0 7px;
+}
+
 .dsh-swarm-chip-btn:hover {
-  background: var(--sw-hover);
-  color: var(--sw-ink);
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
 }
 
 .dsh-swarm-chip-btn.is-active {
-  background: var(--sw-accent-soft);
-  border-color: var(--sw-accent-border);
-  color: var(--sw-accent);
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent);
+  border-color: color-mix(in srgb, var(--dsw-alias-state-business-primary) 34%, var(--dsw-alias-border-l2));
+  color: var(--dsw-alias-state-business-primary);
   font-weight: 600;
 }
 
@@ -3030,9 +3211,10 @@ var SWARM_CSS = `
 }
 
 .dsh-swarm-feed {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior-y: none;
   padding: 10px 14px;
   display: flex;
   flex-direction: column;
@@ -3044,21 +3226,21 @@ var SWARM_CSS = `
   flex-direction: column;
   gap: 6px;
   padding: 9px 11px;
-  border-radius: var(--sw-radius-md);
-  background: var(--sw-card);
-  border: 1px solid var(--sw-border);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-card-fill);
+  border: 1px solid var(--dsw-alias-border-l2);
 }
 
 .dsh-swarm-post.is-done {
-  border-left: 3px solid var(--sw-green);
+  border-left: 3px solid var(--dsw-alias-state-success-primary);
 }
 
 .dsh-swarm-post.is-stall {
-  border-left: 3px solid var(--sw-amber);
+  border-left: 3px solid var(--dsw-alias-state-warn-primary);
 }
 
 .dsh-swarm-post.is-error {
-  border-left: 3px solid var(--sw-red);
+  border-left: 3px solid var(--dsw-alias-state-error-primary);
 }
 
 .dsh-swarm-post-head {
@@ -3078,34 +3260,35 @@ var SWARM_CSS = `
 .dsh-swarm-avatar-dot {
   width: 8px;
   height: 8px;
-  border-radius: 50%;
+  border-radius: 9999px;
   flex: none;
 }
 
 .dsh-swarm-post-author {
-  font-family: var(--sw-code-font);
-  font-size: 12px;
+  font-family: var(--dsw-font-markdown-code-font-family);
+  font-size: var(--dsw-font-xxs-12-font-size);
   font-weight: 600;
-  color: var(--sw-ink);
+  color: var(--dsw-alias-label-primary);
 }
 
 .dsh-swarm-post-seq {
-  font-family: var(--sw-code-font);
-  font-size: 11px;
-  color: var(--sw-ink-3);
+  font-family: var(--dsw-font-markdown-code-font-family);
+  font-size: var(--dsw-font-xxxs-11-font-size);
+  color: var(--dsw-alias-label-tertiary);
 }
 
 .dsh-swarm-post-time {
-  font-size: 11px;
-  color: var(--sw-ink-3);
+  font: var(--dsw-font-xxxs-11);
+  color: var(--dsw-alias-label-tertiary);
   font-variant-numeric: tabular-nums;
   flex: none;
 }
 
 .dsh-swarm-post-body {
-  font-size: 12.5px;
+  font: var(--dsw-font-markdown-base);
+  font-size: var(--dsw-font-xxs-12-font-size);
   line-height: 1.52;
-  color: var(--sw-ink);
+  color: var(--dsw-alias-label-primary);
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -3114,36 +3297,40 @@ var SWARM_CSS = `
   display: inline-block;
   padding: 0 5px;
   margin: 0 1px;
-  border-radius: 5px;
-  background: var(--sw-accent-soft);
-  color: var(--sw-accent);
-  font-family: var(--sw-code-font);
-  font-size: 11.5px;
+  border-radius: var(--dsw-radius-xs);
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent);
+  color: var(--dsw-alias-state-business-primary);
+  font-family: var(--dsw-font-markdown-code-font-family);
+  font-size: var(--dsw-font-xxxs-11-font-size);
   font-weight: 500;
+}
+
+.dsh-swarm-mention-chip.is-clickable {
+  cursor: pointer;
 }
 
 .dsh-swarm-tag-pill {
   display: inline-block;
   padding: 0 6px;
   margin: 0 2px;
-  border-radius: 999px;
-  font-size: 11px;
+  border-radius: 9999px;
+  font: var(--dsw-font-xxxs-strong-11);
   font-weight: 600;
 }
 
 .dsh-swarm-tag-pill.is-done {
-  background: var(--sw-green-soft);
-  color: var(--sw-green);
+  background: var(--dsw-alias-state-success-tertiary);
+  color: var(--dsw-alias-state-success-primary);
 }
 
 .dsh-swarm-tag-pill.is-stall {
-  background: var(--sw-amber-soft);
-  color: var(--sw-amber-ink);
+  background: var(--dsw-alias-state-warn-tertiary);
+  color: var(--dsw-alias-state-warn-label);
 }
 
 .dsh-swarm-tag-pill.is-error {
-  background: var(--sw-red-soft);
-  color: var(--sw-red);
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 12%, transparent);
+  color: var(--dsw-alias-state-error-primary);
 }
 
 .dsh-swarm-post-shots {
@@ -3155,10 +3342,10 @@ var SWARM_CSS = `
 
 .dsh-swarm-post-shot-btn {
   padding: 0;
-  border: 1px solid var(--sw-border);
-  border-radius: 7px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-sm);
   overflow: hidden;
-  background: var(--sw-surface-2);
+  background: var(--dsw-alias-bg-layer-2);
   cursor: pointer;
   width: 112px;
   height: 70px;
@@ -3178,8 +3365,8 @@ var SWARM_CSS = `
   flex-direction: column;
   gap: 6px;
   padding: 10px 14px 12px;
-  border-top: 1px solid var(--sw-border-subtle);
-  background: var(--sw-surface);
+  border-top: 1px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-layer-1);
 }
 
 .dsh-swarm-composer-bar {
@@ -3192,12 +3379,12 @@ var SWARM_CSS = `
 .dsh-swarm-channel-select {
   height: 23px;
   padding: 0 6px;
-  border-radius: 6px;
-  border: 1px solid var(--sw-border);
-  background: var(--sw-surface-2);
-  color: var(--sw-ink);
-  font-family: var(--sw-code-font);
-  font-size: 11px;
+  border-radius: var(--dsw-radius-xs);
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-primary);
+  font-family: var(--dsw-font-markdown-code-font-family);
+  font-size: var(--dsw-font-xxxs-11-font-size);
 }
 
 .dsh-swarm-composer-row {
@@ -3213,19 +3400,17 @@ var SWARM_CSS = `
   max-height: 110px;
   resize: vertical;
   padding: 7px 10px;
-  border-radius: 9px;
-  border: 1px solid var(--sw-border);
-  background: var(--sw-surface-2);
-  color: var(--sw-ink);
-  font-family: inherit;
-  font-size: 12.5px;
-  line-height: 1.4;
+  border-radius: var(--dsw-radius-sm);
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-primary);
+  font: var(--dsw-font-xxs-12);
   outline: none;
 }
 
 .dsh-swarm-textarea:focus {
-  border-color: var(--sw-accent);
-  box-shadow: 0 0 0 2px var(--sw-accent-soft);
+  border-color: var(--dsw-alias-state-business-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-state-business-primary) 16%, transparent);
 }
 
 /* Lightbox Modal */
@@ -3233,7 +3418,7 @@ var SWARM_CSS = `
   position: fixed;
   inset: 0;
   z-index: 2147482000;
-  background: rgba(8, 10, 14, 0.84);
+  background: var(--dsw-alias-bg-mask-photo);
   backdrop-filter: blur(10px);
   display: flex;
   flex-direction: column;
@@ -3246,9 +3431,9 @@ var SWARM_CSS = `
 .dsh-swarm-lightbox-img {
   max-width: min(92vw, 1120px);
   max-height: 76vh;
-  border-radius: 12px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
-  background: #000000;
+  border-radius: var(--dsw-radius-md);
+  box-shadow: 0 20px 60px var(--dsw-alias-bg-mask-3);
+  background: var(--dsw-alias-bg-presentation-stage);
   object-fit: contain;
 }
 
@@ -3260,11 +3445,26 @@ var SWARM_CSS = `
   max-width: min(92vw, 760px);
   width: 100%;
   padding: 8px 14px;
-  border-radius: 12px;
-  background: rgba(24, 26, 32, 0.88);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #f4f6f9;
-  font-size: 12.5px;
+  border-radius: var(--dsw-radius-md);
+  background: color-mix(in srgb, var(--dsw-alias-hovercard-bg) 92%, transparent);
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-hovercard-label-primary) 14%, transparent);
+  color: var(--dsw-alias-hovercard-label-primary);
+  font: var(--dsw-font-xxs-12);
+}
+
+.dsh-swarm-lightbox-meta {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.dsh-swarm-lightbox-author {
+  font-weight: 600;
+}
+
+.dsh-swarm-lightbox-caption {
+  color: var(--dsw-alias-hovercard-label-secondary);
+  font: var(--dsw-font-xxs-12);
+  margin-top: 2px;
 }
 
 /* Defensive Tool Card Row (matches DSH DisclosureRow & ToolRow) */
@@ -3278,11 +3478,10 @@ var SWARM_CSS = `
 .dsh-swarm-tool-row {
   display: flex;
   align-items: center;
-  height: calc(24px + var(--dsh-content-font-delta, 0px));
+  min-height: 24px;
   min-width: 0;
-  color: var(--dsw-alias-label-tertiary, #737b86);
-  font-size: var(--dsh-content-font-size-secondary, 13px);
-  line-height: calc(24px + var(--dsh-content-font-delta, 0px));
+  color: var(--dsw-alias-label-tertiary);
+  font: var(--dsw-font-xs-13);
   transition: color 100ms ease;
 }
 
@@ -3291,14 +3490,14 @@ var SWARM_CSS = `
 }
 
 .dsh-swarm-tool-row.is-expandable:hover {
-  color: var(--dsw-alias-label-secondary, #4b5563);
+  color: var(--dsw-alias-label-secondary);
 }
 
 .dsh-swarm-tool-leading {
   position: relative;
   flex: none;
-  width: calc(16px + var(--dsh-content-font-delta, 0px));
-  height: calc(16px + var(--dsh-content-font-delta, 0px));
+  width: 16px;
+  height: 16px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -3314,9 +3513,9 @@ var SWARM_CSS = `
   flex: none;
   width: 2px;
   height: 2px;
-  border-radius: 1px;
+  border-radius: 9999px;
   margin: 0 8px;
-  background: var(--dsw-alias-label-caption, #9ca3af);
+  background: var(--dsw-alias-label-caption);
 }
 
 .dsh-swarm-tool-summary {
@@ -3328,15 +3527,15 @@ var SWARM_CSS = `
 }
 
 .dsh-swarm-tool-summary.is-error {
-  color: var(--dsw-alias-state-error-primary, #ef4444);
+  color: var(--dsw-alias-state-error-primary);
 }
 
 .dsh-swarm-tool-summary.is-stopped {
-  color: var(--dsw-alias-state-warn-label, #d97706);
+  color: var(--dsw-alias-state-warn-label);
 }
 
 .dsh-swarm-tool-summary.is-running {
-  color: var(--dsw-alias-label-secondary, #4b5563);
+  color: var(--dsw-alias-label-secondary);
 }
 
 .dsh-swarm-tool-card {
@@ -3344,11 +3543,11 @@ var SWARM_CSS = `
   grid-template-columns: max-content minmax(0, 1fr);
   column-gap: 14px;
   margin: 4px 0 4px 4px;
-  border: 0.5px solid var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.06));
-  border-radius: var(--dsw-radius-lg, 16px);
-  background: var(--dsw-alias-markdown-code-block, #f8fafc);
-  font-family: var(--ds-font-family-code, monospace);
-  font-size: 12px;
+  border: 0.5px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsw-alias-markdown-code-block);
+  font-family: var(--dsw-font-markdown-code-font-family);
+  font-size: var(--dsw-font-xxs-12-font-size);
 }
 
 .dsh-swarm-tool-section {
@@ -3362,11 +3561,11 @@ var SWARM_CSS = `
 }
 
 .dsh-swarm-tool-section + .dsh-swarm-tool-section {
-  border-top: 0.5px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1));
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
 }
 
 .dsh-swarm-tool-label {
-  color: var(--dsw-alias-label-caption, #9ca3af);
+  color: var(--dsw-alias-label-caption);
   user-select: none;
 }
 
@@ -3374,11 +3573,11 @@ var SWARM_CSS = `
   min-width: 0;
   white-space: pre-wrap;
   word-break: break-word;
-  color: var(--dsw-alias-label-secondary, #4b5563);
+  color: var(--dsw-alias-label-secondary);
 }
 
 .dsh-swarm-tool-text.is-error {
-  color: var(--dsw-alias-state-error-primary, #ef4444);
+  color: var(--dsw-alias-state-error-primary);
 }
 `;
 var styleUsers = 0;
@@ -3765,8 +3964,10 @@ function apply(ctx) {
   ctx.effect(() => () => disposeAllStores(), "dsh-swarm: api stores");
   const localeSource = createLocaleBridge(ctx);
   const getT = () => createSwarmTranslator(resolveSwarmLocale(localeSource.raw));
+  let sidebarRightSvc = ctx.get?.("sidebarRight") || null;
   if (typeof ctx.inject === "function") {
     ctx.inject(["sidebarRightTabs", "sidebarRight"], (scope) => {
+      sidebarRightSvc = scope.sidebarRight || sidebarRightSvc;
       scope.effect(() => scope.sidebarRightTabs.register({
         id: SWARM_TAB_ID,
         kind: SWARM_TAB_KIND,
@@ -3781,21 +3982,40 @@ function apply(ctx) {
         }]
       }), "dsh-swarm: sidebar tab type");
       if (scope.slots?.inject) {
-        scope.slots.inject("sidebar.right.pane.tab", () => scope.slots.register({
+        scope.effect(() => scope.slots.inject("sidebar.right.pane.tab", () => scope.slots.register({
           name: "sidebar.right.pane.tab",
           key: SWARM_TAB_ID,
-          inject: () => ({ localeSource, sidebarRight: scope.sidebarRight })
-        }, SwarmPane));
-        scope.slots.inject("sidebar.right.pane.tab.title", () => scope.slots.register({
+          inject: () => ({
+            localeSource,
+            sidebarRight: scope.sidebarRight,
+            hostSurface: "sidebar-right"
+          })
+        }, SwarmPane)), "dsh-swarm: sidebar pane slot");
+        scope.effect(() => scope.slots.inject("sidebar.right.pane.tab.title", () => scope.slots.register({
           name: "sidebar.right.pane.tab.title",
           key: SWARM_TAB_ID,
           inject: () => ({ localeSource })
-        }, SwarmTabTitle));
+        }, SwarmTabTitle)), "dsh-swarm: sidebar title slot");
       }
     });
   }
-  registerSessionPanelSwarm(ctx, localeSource);
-  registerSwarmToolCards(ctx, localeSource);
+  if (ctx.slots?.inject) {
+    ctx.effect(() => ctx.slots.inject("conversation.view", () => ctx.slots.register({
+      name: "conversation.view",
+      id: "swarm",
+      order: 20,
+      locale: LOCALE_NS,
+      label: () => getT()("viewTabLabel"),
+      inject: (sessionId) => ({
+        localeSource,
+        sidebarRight: sidebarRightSvc || ctx.get?.("sidebarRight") || ctx.sidebarRight,
+        sessionId,
+        hostSurface: "conversation-view"
+      })
+    }, SwarmPane)), "dsh-swarm: conversation view");
+  }
+  ctx.effect(() => registerSessionPanelSwarm(ctx, localeSource), "dsh-swarm: session panel");
+  ctx.effect(() => registerSwarmToolCards(ctx, localeSource), "dsh-swarm: tool cards");
 }
 var __test = {
   SWARM_TAB_ID,
@@ -3811,6 +4031,7 @@ var __test = {
   normalizeSwarmSnapshot,
   buildSwarmActivityItems,
   buildSwarmToolViewModel,
+  buildWorkerModelGroups,
   SwarmPane,
   SwarmTabTitle,
   SwarmGuideIcon

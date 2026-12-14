@@ -55,14 +55,14 @@ function useSwarmT(localeSource) {
 }
 
 const AUTHOR_PALETTE = [
-  '#3b82f6',
-  '#10b981',
-  '#8b5cf6',
-  '#f59e0b',
-  '#ec4899',
-  '#06b6d4',
-  '#6366f1',
-  '#14b8a6',
+  'var(--dsw-alias-state-business-primary)',
+  'var(--dsw-alias-state-success-primary)',
+  'var(--dsw-alias-state-done-primary)',
+  'var(--dsw-alias-state-warn-primary)',
+  'var(--dsw-alias-state-error-primary)',
+  'var(--dsw-alias-chart-tools)',
+  'var(--dsw-alias-chart-messages)',
+  'var(--dsw-alias-trajectory-accent)',
 ]
 
 function authorColor(name) {
@@ -128,8 +128,7 @@ function renderRichBody(body, onMentionClick) {
       parts.push(
         <span
           key={key}
-          className="dsh-swarm-mention-chip"
-          style={onMentionClick ? { cursor: 'pointer' } : undefined}
+          className={onMentionClick ? 'dsh-swarm-mention-chip is-clickable' : 'dsh-swarm-mention-chip'}
           onClick={onMentionClick ? () => onMentionClick(target) : undefined}
         >
           {token}
@@ -184,11 +183,106 @@ function MemberChip({ member, taskKey, taskText, rootSessionId, onOpenChat, t })
   return <div className={cls}>{content}</div>
 }
 
+function parseModelEntry(raw, fallbackProvider = '') {
+  if (!raw || typeof raw !== 'object') return null
+  const id = typeof raw.id === 'string' && raw.id
+    ? raw.id
+    : (typeof raw.model === 'string' ? raw.model : '')
+  if (!id) return null
+  const slashIdx = id.indexOf('/')
+  const inferredProvider = slashIdx > 0 ? id.slice(0, slashIdx) : ''
+  const provider = (typeof raw.provider === 'string' && raw.provider.trim())
+    || fallbackProvider
+    || inferredProvider
+    || ''
+  const providerName = (typeof raw.providerName === 'string' && raw.providerName.trim())
+    || provider
+  const modelId = typeof raw.model === 'string' && raw.model
+    ? raw.model
+    : (slashIdx > 0 ? id.slice(slashIdx + 1) : id)
+  const displayName = (typeof raw.displayName === 'string' && raw.displayName.trim())
+    || modelId
+    || id
+  return { id, modelId, provider, providerName, displayName }
+}
+
+/**
+ * Group `/dsh-swarm-api/models` entries by provider while preserving `providerName` /
+ * `provider`, ensuring duplicate display names across different providers stay distinct.
+ */
+export function buildWorkerModelGroups(member, models, unknownProviderLabel = 'Other') {
+  const parsedList = []
+  const seenIds = new Set()
+  for (const raw of models || []) {
+    const parsed = parseModelEntry(raw)
+    if (!parsed || seenIds.has(parsed.id)) continue
+    seenIds.add(parsed.id)
+    parsedList.push(parsed)
+  }
+
+  const memberModel = typeof member?.model === 'string' ? member.model : ''
+  const memberProvider = typeof member?.provider === 'string' ? member.provider : ''
+  let matchedCurrent = null
+  if (memberModel) {
+    matchedCurrent = parsedList.find((m) => m.id === memberModel)
+      || (memberProvider
+        ? parsedList.find((m) => m.provider === memberProvider && (m.modelId === memberModel || m.id === `${memberProvider}/${memberModel}`))
+        : null)
+      || parsedList.find((m) => m.modelId === memberModel)
+      || null
+    if (!matchedCurrent) {
+      const syntheticId = memberProvider && !memberModel.includes('/')
+        ? `${memberProvider}/${memberModel}`
+        : memberModel
+      const fallbackParsed = parseModelEntry({
+        id: syntheticId,
+        model: memberModel,
+        provider: memberProvider,
+        providerName: memberProvider,
+        displayName: memberModel,
+      })
+      if (fallbackParsed) {
+        matchedCurrent = fallbackParsed
+        parsedList.unshift(fallbackParsed)
+      }
+    }
+  }
+
+  const groupMap = new Map()
+  for (const opt of parsedList) {
+    const groupKey = opt.provider || '__other__'
+    const label = opt.providerName || opt.provider || unknownProviderLabel
+    let group = groupMap.get(groupKey)
+    if (!group) {
+      group = { key: groupKey, label, options: [] }
+      groupMap.set(groupKey, group)
+    }
+    group.options.push(opt)
+  }
+
+  return {
+    groups: Array.from(groupMap.values()),
+    currentOption: matchedCurrent,
+    currentId: matchedCurrent?.id || '',
+  }
+}
+
+function formatModelTagLabel(option, fallbackModel, fallbackProvider) {
+  const display = option?.displayName || fallbackModel || ''
+  if (!display) return ''
+  const provider = option?.providerName || option?.provider || fallbackProvider || ''
+  if (provider && !display.toLowerCase().includes(provider.toLowerCase())) {
+    return `${provider} · ${display}`
+  }
+  return display
+}
+
 function MemberCard({
   member,
   taskText,
   rootSessionId,
   models,
+  modelsLoaded,
   busyAction,
   killConfirm,
   onRequestKill,
@@ -196,6 +290,7 @@ function MemberCard({
   onConfirmKill,
   onInterrupt,
   onSwitchModel,
+  onRefreshModels,
   onOpenChat,
   t,
   now,
@@ -211,21 +306,28 @@ function MemberCard({
   const wsLabel = t(wsKey) === wsKey ? member.workspaceMode : t(wsKey)
   const brief = taskText || member.briefPreview || t('roster.noBrief')
 
-  const modelOptions = useMemo(() => {
-    const seen = new Set()
-    const opts = []
-    if (member.model) {
-      seen.add(member.model)
-      opts.push({ id: member.model, displayName: member.model })
+  const modelCatalog = useMemo(
+    () => buildWorkerModelGroups(member, models, t('roster.modelUnknownProvider')),
+    [member, models, t],
+  )
+
+  const [editingModel, setEditingModel] = useState(false)
+  const [pendingModel, setPendingModel] = useState(modelCatalog.currentId)
+
+  useEffect(() => {
+    if (!canSwitchModel && editingModel) {
+      setEditingModel(false)
     }
-    for (const m of models || []) {
-      const id = m?.id || m?.model
-      if (!id || seen.has(id)) continue
-      seen.add(id)
-      opts.push({ id, displayName: m.displayName || id })
+  }, [canSwitchModel, editingModel])
+
+  useEffect(() => {
+    if (!editingModel) {
+      setPendingModel(modelCatalog.currentId)
     }
-    return opts
-  }, [member.model, models])
+  }, [editingModel, modelCatalog.currentId])
+
+  const isSwitchingModel = busyAction === `model:${member.name}`
+  const currentModelLabel = formatModelTagLabel(modelCatalog.currentOption, member.model, member.provider)
 
   const cardCls = [
     'dsh-swarm-member-card',
@@ -249,29 +351,13 @@ function MemberCard({
       <p className="dsh-swarm-member-brief" title={brief}>{brief}</p>
 
       <div className="dsh-swarm-member-meta">
-        {canSwitchModel && modelOptions.length > 0 ? (
-          <select
-            className="dsh-swarm-model-select"
-            aria-label={`${member.name} ${t('roster.switchModel')}`}
-            value={member.model || ''}
-            disabled={busyAction === `model:${member.name}`}
-            onChange={(e) => {
-              const nextModel = e.target.value
-              if (nextModel && nextModel !== member.model) {
-                onSwitchModel(member.name, nextModel)
-              }
-            }}
+        {currentModelLabel && (
+          <span
+            className="dsh-swarm-tag is-model"
+            title={`${t('roster.model')}: ${currentModelLabel}${member.model ? ` (${member.model})` : ''}`}
           >
-            {modelOptions.map((opt) => (
-              <option key={opt.id} value={opt.id}>{opt.displayName}</option>
-            ))}
-          </select>
-        ) : (
-          member.model && (
-            <span className="dsh-swarm-tag" title={`${t('roster.model')}: ${member.model}`}>
-              {member.model}
-            </span>
-          )
+            {currentModelLabel}
+          </span>
         )}
 
         <span
@@ -285,6 +371,68 @@ function MemberCard({
           <span key={ch} className="dsh-swarm-tag is-channel">#{ch}</span>
         ))}
       </div>
+
+      {canSwitchModel && editingModel && (
+        <div className="dsh-swarm-model-editor" data-swarm-model-editor={member.name}>
+          <div className="dsh-swarm-model-editor-head">
+            <span className="dsh-swarm-model-editor-title">
+              {t('roster.switchModelTitle', { name: member.name })}
+            </span>
+          </div>
+          <div className="dsh-swarm-model-editor-hint">
+            {t('roster.switchModelHint')}
+          </div>
+          {!modelsLoaded && modelCatalog.groups.length === 0 ? (
+            <div className="dsh-swarm-model-editor-hint">{t('roster.loadingModels')}</div>
+          ) : (
+            <div className="dsh-swarm-model-editor-row">
+              <select
+                className="dsh-swarm-model-select"
+                aria-label={t('roster.switchModelTitle', { name: member.name })}
+                value={pendingModel || modelCatalog.currentId}
+                disabled={isSwitchingModel}
+                onChange={(e) => setPendingModel(e.target.value)}
+              >
+                {modelCatalog.groups.map((grp) => (
+                  <optgroup key={grp.key} label={grp.label}>
+                    {grp.options.map((opt) => (
+                      <option
+                        key={opt.id}
+                        value={opt.id}
+                        title={`${grp.label} · ${opt.displayName} (${opt.id})`}
+                      >
+                        {opt.displayName}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="dsh-swarm-btn is-sm is-primary"
+                disabled={isSwitchingModel || !pendingModel || pendingModel === modelCatalog.currentId}
+                onClick={async () => {
+                  const ok = await onSwitchModel(member.name, pendingModel)
+                  if (ok) setEditingModel(false)
+                }}
+              >
+                {isSwitchingModel ? t('roster.switchingModel') : t('roster.switchModelConfirm')}
+              </button>
+              <button
+                type="button"
+                className="dsh-swarm-btn is-sm"
+                disabled={isSwitchingModel}
+                onClick={() => {
+                  setPendingModel(modelCatalog.currentId)
+                  setEditingModel(false)
+                }}
+              >
+                {t('roster.action.cancel')}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="dsh-swarm-member-foot">
         <span className="dsh-swarm-member-seq">
@@ -300,6 +448,21 @@ function MemberCard({
               onClick={() => onOpenChat(member)}
             >
               {t('roster.action.chat')} ↗
+            </button>
+          )}
+          {canSwitchModel && !editingModel && (
+            <button
+              type="button"
+              className="dsh-swarm-btn is-sm"
+              title={t('roster.switchModelTooltip', { name: member.name })}
+              disabled={isSwitchingModel}
+              onClick={() => {
+                setPendingModel(modelCatalog.currentId)
+                setEditingModel(true)
+                if (!modelsLoaded) onRefreshModels?.()
+              }}
+            >
+              {t('roster.switchModel')}
             </button>
           )}
           {!isCoord && member.state === 'working' && (
@@ -384,13 +547,13 @@ function ScreenshotLightbox({ shots, index, sessionId, onSelectIndex, onClose, t
         alt={shot.caption || `Screenshot #${shot.seq}`}
       />
       <div className="dsh-swarm-lightbox-bar">
-        <div style={{ minWidth: 0, flex: '1 1 auto' }}>
-          <div style={{ fontWeight: 600 }}>
+        <div className="dsh-swarm-lightbox-meta">
+          <div className="dsh-swarm-lightbox-author">
             #{shot.seq} · @{shot.author || 'unknown'}
             {shot.ts ? ` · ${formatClock(shot.ts)}` : ''}
           </div>
           {shot.caption && (
-            <div style={{ opacity: 0.85, fontSize: 12, marginTop: 2 }}>{shot.caption}</div>
+            <div className="dsh-swarm-lightbox-caption">{shot.caption}</div>
           )}
         </div>
         <div className="dsh-swarm-actions-row">
@@ -447,9 +610,10 @@ export function SwarmTabTitle({ sessionId, useTabInfo, localeSource }) {
   )
 }
 
-export function SwarmPane({ sessionId, useTabInfo, localeSource, sidebarRight }) {
+export function SwarmPane({ sessionId: propSessionId, useTabInfo, localeSource, sidebarRight, hostSurface }) {
   const t = useSwarmT(localeSource)
   const tabInfo = typeof useTabInfo === 'function' ? useTabInfo() : null
+  const sessionId = propSessionId || tabInfo?.tab?.sessionId
   const store = useMemo(() => getSessionStore(sessionId), [sessionId])
   const snap = useSyncExternalStore(
     useCallback((cb) => store.subscribe(cb), [store]),
@@ -685,10 +849,16 @@ export function SwarmPane({ sessionId, useTabInfo, localeSource, sidebarRight })
     setLightboxIndex(idx >= 0 ? idx : 0)
   }
 
+  const rootSurfaceProps = {
+    className: 'dsh-swarm-root',
+    'data-swarm-surface': hostSurface === 'conversation-view' ? 'conversation-view' : 'sidebar-right',
+    ...(hostSurface === 'conversation-view' ? { 'data-conversation-composer-overlay': '' } : {}),
+  }
+
   // Empty / Inactive State
   if (!swarm) {
     return (
-      <div className="dsh-swarm-root" data-dsh-swarm-pane="empty">
+      <div {...rootSurfaceProps} data-dsh-swarm-pane="empty">
         <div className="dsh-swarm-empty-wrap">
           <div className="dsh-swarm-empty-card">
             <div className="dsh-swarm-empty-emblem">
@@ -706,7 +876,7 @@ export function SwarmPane({ sessionId, useTabInfo, localeSource, sidebarRight })
               <span className="dsh-swarm-feature-pill">{t('empty.badge.model')}</span>
             </div>
             {snap.error && (
-              <div className="dsh-swarm-notice is-error" style={{ margin: 0, width: '100%' }}>
+              <div className="dsh-swarm-notice is-error is-full">
                 <span>{snap.error}</span>
               </div>
             )}
@@ -739,7 +909,7 @@ export function SwarmPane({ sessionId, useTabInfo, localeSource, sidebarRight })
   ]
 
   return (
-    <div className="dsh-swarm-root" data-dsh-swarm-pane="active">
+    <div {...rootSurfaceProps} data-dsh-swarm-pane="active">
       <div className="dsh-swarm-header">
         <div className="dsh-swarm-header-top">
           <div className="dsh-swarm-title-group">
@@ -1012,6 +1182,7 @@ export function SwarmPane({ sessionId, useTabInfo, localeSource, sidebarRight })
                     taskText={swarm.plan?.tasks?.[m.name] || ''}
                     rootSessionId={swarm.rootSessionId}
                     models={snap.models}
+                    modelsLoaded={snap.modelsLoaded}
                     busyAction={busyAction}
                     killConfirm={killConfirm}
                     onRequestKill={(name) => setKillConfirm(name)}
@@ -1021,7 +1192,11 @@ export function SwarmPane({ sessionId, useTabInfo, localeSource, sidebarRight })
                       setKillConfirm(null)
                     }}
                     onInterrupt={(name) => runAction(`interrupt:${name}`, { op: 'interrupt', name })}
-                    onSwitchModel={(name, model) => runAction(`model:${name}`, { op: 'switchModel', name, model })}
+                    onSwitchModel={async (name, model) => {
+                      const res = await runAction(`model:${name}`, { op: 'switchModel', name, model })
+                      return Boolean(res)
+                    }}
+                    onRefreshModels={() => { void store.loadModels(true) }}
                     onOpenChat={openMemberChat}
                     t={t}
                     now={now}
@@ -1163,8 +1338,7 @@ export function SwarmPane({ sessionId, useTabInfo, localeSource, sidebarRight })
                 <button
                   key={tok}
                   type="button"
-                  className="dsh-swarm-chip-btn"
-                  style={{ height: 22, fontSize: 11, padding: '0 7px' }}
+                  className="dsh-swarm-chip-btn is-sm"
                   onClick={() => insertMention(tok)}
                 >
                   {tok}
@@ -1215,7 +1389,7 @@ export function SwarmPane({ sessionId, useTabInfo, localeSource, sidebarRight })
           </div>
           {sortedTimelineShots.length === 0 ? (
             <div className="dsh-swarm-empty-wrap">
-              <p className="dsh-swarm-empty-sub" style={{ textAlign: 'center', maxWidth: 320 }}>
+              <p className="dsh-swarm-empty-sub is-centered">
                 {t('timeline.empty')}
               </p>
             </div>

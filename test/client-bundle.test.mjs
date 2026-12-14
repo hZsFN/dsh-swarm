@@ -221,6 +221,43 @@ test('client.js VM smoke test: loads cleanly with mock host require(react), regi
     'sidebar.right.pane.tab:dsh-swarm',
   ])
 
+  // Verify PR #1 B+D: conversation.view registration (id: 'swarm', order: 20, label, inject)
+  const convViewSlot = registeredSlots.find((s) => s.meta.name === 'conversation.view')
+  assert.ok(convViewSlot, 'conversation.view slot must be registered')
+  assert.equal(convViewSlot.meta.id, 'swarm')
+  assert.equal(convViewSlot.meta.order, 20)
+  assert.equal(convViewSlot.meta.locale, 'dsh-swarm')
+  assert.equal(convViewSlot.meta.label(), '蜂群')
+  const injectedConvProps = convViewSlot.meta.inject('sess-conv-1')
+  assert.equal(injectedConvProps.sessionId, 'sess-conv-1')
+  assert.equal(injectedConvProps.hostSurface, 'conversation-view')
+  assert.ok(injectedConvProps.sidebarRight)
+
+  // Verify SwarmPane renders cleanly in conversation-view without useTabInfo and sets composer overlay attr
+  const renderedConv = convViewSlot.component({
+    ...injectedConvProps,
+    useTabInfo: undefined,
+  })
+  assert.ok(renderedConv && renderedConv.props)
+  assert.equal(renderedConv.props['data-conversation-composer-overlay'], '')
+
+  // Verify PR #1 A: buildWorkerModelGroups preserves provider/providerName and keeps duplicate displayName distinct
+  const { buildWorkerModelGroups } = exported.__test
+  const grouped = buildWorkerModelGroups(
+    { name: 'bee-alpha', model: 'deepseek-v4.1-flash-1017', provider: 'deepseek-account' },
+    [
+      { id: 'deepseek-account/deepseek-v4.1-flash-1017', provider: 'deepseek-account', providerName: 'DeepSeek Account', model: 'deepseek-v4.1-flash-1017', displayName: 'deepseek-v4.1-flash-1017' },
+      { id: 'openrouter/deepseek-v4.1-flash-1017', provider: 'openrouter', providerName: 'OpenRouter', model: 'deepseek-v4.1-flash-1017', displayName: 'deepseek-v4.1-flash-1017' },
+      { id: 'antigravity/gemini-4-hydrogen', provider: 'antigravity', providerName: 'Antigravity', model: 'gemini-4-hydrogen', displayName: 'Gemini 4 Hydrogen' },
+    ],
+  )
+  assert.equal(grouped.groups.length, 3, 'models must be grouped into 3 distinct provider groups')
+  assert.deepEqual(Array.from(grouped.groups, (g) => g.label), ['DeepSeek Account', 'OpenRouter', 'Antigravity'])
+  assert.equal(grouped.currentId, 'deepseek-account/deepseek-v4.1-flash-1017')
+  assert.equal(exported.__test.zh['roster.switchModel'], '换模型')
+  assert.ok(exported.__test.zh['roster.switchModelTitle'].includes('{name}'))
+  assert.ok(exported.__test.zh['roster.switchModelHint'].length > 0)
+
   // Verify Chinese-first default & defensive ToolCards / SessionPanel projection
   const { resolveSwarmLocale, createSwarmTranslator, buildSwarmToolViewModel, buildSwarmActivityItems } = exported.__test
   assert.equal(resolveSwarmLocale(undefined), 'zh')
@@ -253,4 +290,32 @@ test('client.js VM smoke test: loads cleanly with mock host require(react), regi
   for (const dispose of effects.reverse()) {
     assert.doesNotThrow(() => dispose())
   }
+})
+
+test('PR #1 C regression: styles.js and SwarmPane.jsx use official DSH --dsw-* tokens with zero raw #hex or rgba()', async () => {
+  const [stylesSrc, paneSrc] = await Promise.all([
+    fs.readFile(path.join(ROOT_DIR, 'src', 'client', 'styles.js'), 'utf8'),
+    fs.readFile(path.join(ROOT_DIR, 'src', 'client', 'SwarmPane.jsx'), 'utf8'),
+  ])
+
+  const hexRe = /#[0-9a-fA-F]{3,8}\b/g
+  const rgbaRe = /\brgba?\s*\(/g
+  assert.deepEqual(stylesSrc.match(hexRe) || [], [], 'styles.js must contain zero raw #hex colors')
+  assert.deepEqual(stylesSrc.match(rgbaRe) || [], [], 'styles.js must contain zero raw rgb()/rgba() colors')
+  assert.deepEqual(paneSrc.match(hexRe) || [], [], 'SwarmPane.jsx must contain zero raw #hex colors')
+  assert.deepEqual(paneSrc.match(rgbaRe) || [], [], 'SwarmPane.jsx must contain zero raw rgb()/rgba() colors')
+
+  // No hardcoded pixel font-size or non-pill border-radius in styles.js
+  const rawFontSizes = [...stylesSrc.matchAll(/font-size:\s*[^;]+/g)].map((m) => m[0]).filter((s) => !s.includes('var('))
+  const rawRadii = [...stylesSrc.matchAll(/border-radius:\s*[^;]+/g)]
+    .map((m) => m[0])
+    .filter((s) => !s.includes('var(') && !s.includes('9999px') && !s.includes('50%'))
+  assert.deepEqual(rawFontSizes, [], 'styles.js must use --dsw-font-* tokens instead of hardcoded font-size')
+  assert.deepEqual(rawRadii, [], 'styles.js must use --dsw-radius-* tokens instead of hardcoded border-radius')
+
+  // Official DSH token prefixes present and undefined token absent
+  assert.ok(stylesSrc.includes('var(--dsw-alias-bg-base)'))
+  assert.ok(stylesSrc.includes('var(--dsw-alias-state-error-primary)'))
+  assert.ok(!stylesSrc.includes('--dsw-alias-label-error'))
+  assert.ok(stylesSrc.includes('color-mix(in srgb,'))
 })

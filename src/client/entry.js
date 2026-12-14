@@ -8,7 +8,7 @@ import { disposeAllStores, getSessionStore, normalizePost, normalizeSwarmSnapsho
 import { LOCALE_NS, createSwarmTranslator, en, resolveSwarmLocale, zh } from './locales.js'
 import { buildSwarmActivityItems, registerSessionPanelSwarm } from './SessionPanelSwarm.jsx'
 import { mountSwarmStyles } from './styles.js'
-import { SWARM_TAB_ID, SWARM_TAB_KIND, SwarmGuideIcon, SwarmPane, SwarmTabTitle } from './SwarmPane.jsx'
+import { SWARM_TAB_ID, SWARM_TAB_KIND, SwarmGuideIcon, SwarmPane, SwarmTabTitle, buildWorkerModelGroups } from './SwarmPane.jsx'
 import { buildSwarmToolViewModel, registerSwarmToolCards } from './ToolCards.jsx'
 
 export const inject = ['slots']
@@ -62,9 +62,11 @@ export function apply(ctx) {
 
   const localeSource = createLocaleBridge(ctx)
   const getT = () => createSwarmTranslator(resolveSwarmLocale(localeSource.raw))
+  let sidebarRightSvc = ctx.get?.('sidebarRight') || null
 
   if (typeof ctx.inject === 'function') {
     ctx.inject(['sidebarRightTabs', 'sidebarRight'], (scope) => {
+      sidebarRightSvc = scope.sidebarRight || sidebarRightSvc
       scope.effect(() => scope.sidebarRightTabs.register({
         id: SWARM_TAB_ID,
         kind: SWARM_TAB_KIND,
@@ -80,23 +82,43 @@ export function apply(ctx) {
       }), 'dsh-swarm: sidebar tab type')
 
       if (scope.slots?.inject) {
-        scope.slots.inject('sidebar.right.pane.tab', () => scope.slots.register({
+        scope.effect(() => scope.slots.inject('sidebar.right.pane.tab', () => scope.slots.register({
           name: 'sidebar.right.pane.tab',
           key: SWARM_TAB_ID,
-          inject: () => ({ localeSource, sidebarRight: scope.sidebarRight }),
-        }, SwarmPane))
+          inject: () => ({
+            localeSource,
+            sidebarRight: scope.sidebarRight,
+            hostSurface: 'sidebar-right',
+          }),
+        }, SwarmPane)), 'dsh-swarm: sidebar pane slot')
 
-        scope.slots.inject('sidebar.right.pane.tab.title', () => scope.slots.register({
+        scope.effect(() => scope.slots.inject('sidebar.right.pane.tab.title', () => scope.slots.register({
           name: 'sidebar.right.pane.tab.title',
           key: SWARM_TAB_ID,
           inject: () => ({ localeSource }),
-        }, SwarmTabTitle))
+        }, SwarmTabTitle)), 'dsh-swarm: sidebar title slot')
       }
     })
   }
 
-  registerSessionPanelSwarm(ctx, localeSource)
-  registerSwarmToolCards(ctx, localeSource)
+  if (ctx.slots?.inject) {
+    ctx.effect(() => ctx.slots.inject('conversation.view', () => ctx.slots.register({
+      name: 'conversation.view',
+      id: 'swarm',
+      order: 20,
+      locale: LOCALE_NS,
+      label: () => getT()('viewTabLabel'),
+      inject: (sessionId) => ({
+        localeSource,
+        sidebarRight: sidebarRightSvc || ctx.get?.('sidebarRight') || ctx.sidebarRight,
+        sessionId,
+        hostSurface: 'conversation-view',
+      }),
+    }, SwarmPane)), 'dsh-swarm: conversation view')
+  }
+
+  ctx.effect(() => registerSessionPanelSwarm(ctx, localeSource), 'dsh-swarm: session panel')
+  ctx.effect(() => registerSwarmToolCards(ctx, localeSource), 'dsh-swarm: tool cards')
 }
 
 export const __test = {
@@ -113,6 +135,7 @@ export const __test = {
   normalizeSwarmSnapshot,
   buildSwarmActivityItems,
   buildSwarmToolViewModel,
+  buildWorkerModelGroups,
   SwarmPane,
   SwarmTabTitle,
   SwarmGuideIcon,
