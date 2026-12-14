@@ -7,6 +7,8 @@ import {
   subagentChatResourceUrl,
 } from './api.js'
 import { createSwarmTranslator, formatRelativeTime, resolveSwarmLocale } from './locales.js'
+import { BeeSprite, SwarmAuthorBadge } from './BeeSprite.jsx'
+import { SwarmGraph } from './SwarmGraph.jsx'
 
 export const SWARM_TAB_ID = 'dsh-swarm'
 export const SWARM_TAB_KIND = 'swarm'
@@ -52,26 +54,6 @@ function useSwarmT(localeSource) {
   )
   const locale = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
   return useMemo(() => createSwarmTranslator(locale), [locale])
-}
-
-const AUTHOR_PALETTE = [
-  'var(--dsw-alias-state-business-primary)',
-  'var(--dsw-alias-state-success-primary)',
-  'var(--dsw-alias-state-done-primary)',
-  'var(--dsw-alias-state-warn-primary)',
-  'var(--dsw-alias-state-error-primary)',
-  'var(--dsw-alias-chart-tools)',
-  'var(--dsw-alias-chart-messages)',
-  'var(--dsw-alias-trajectory-accent)',
-]
-
-function authorColor(name) {
-  const s = String(name || '')
-  let hash = 0
-  for (let i = 0; i < s.length; i += 1) {
-    hash = ((hash << 5) - hash + s.charCodeAt(i)) | 0
-  }
-  return AUTHOR_PALETTE[Math.abs(hash) % AUTHOR_PALETTE.length]
 }
 
 const STATE_ORDER = { working: 0, waiting: 1, stopped: 2, killed: 3 }
@@ -159,7 +141,12 @@ function MemberChip({ member, taskKey, taskText, rootSessionId, onOpenChat, t })
   const content = (
     <>
       <span className="dsh-swarm-member-chip-left">
-        {member && <span className={`dsh-swarm-dot ${state}`} aria-hidden="true" />}
+        {member ? (
+          <>
+            <BeeSprite name={member.name} role={member.role} state={state} size="sm" />
+            <span className={`dsh-swarm-dot ${state}`} aria-hidden="true" />
+          </>
+        ) : null}
         <span className="dsh-swarm-member-chip-name">{displayName}</span>
         {taskText && <span className="dsh-swarm-member-chip-task" title={taskText}>{taskText}</span>}
       </span>
@@ -339,6 +326,9 @@ function MemberCard({
     <div className={cardCls} data-swarm-member={member.name} data-swarm-state={member.state}>
       <div className="dsh-swarm-member-head">
         <div className="dsh-swarm-member-ident">
+          <span className="dsh-swarm-member-bee">
+            <BeeSprite name={member.name} role={member.role} state={member.state} size="md" />
+          </span>
           <span className={`dsh-swarm-dot ${member.state}`} aria-hidden="true" />
           <span className="dsh-swarm-member-name">@{member.name}</span>
           <span className="dsh-swarm-role-tag">{roleLabel}</span>
@@ -861,8 +851,8 @@ export function SwarmPane({ sessionId: propSessionId, useTabInfo, localeSource, 
       <div {...rootSurfaceProps} data-dsh-swarm-pane="empty">
         <div className="dsh-swarm-empty-wrap">
           <div className="dsh-swarm-empty-card">
-            <div className="dsh-swarm-empty-emblem">
-              <SwarmIcon size={24} />
+            <div className="dsh-swarm-empty-bee">
+              <BeeSprite name="coordinator" role="coordinator" state="working" size="lg" />
             </div>
             <h3 className="dsh-swarm-empty-title">
               {snap.loading && !snap.loaded ? t('empty.loading') : t('empty.title')}
@@ -1030,6 +1020,15 @@ export function SwarmPane({ sessionId: propSessionId, useTabInfo, localeSource, 
             onClick={() => setView('overview')}
           >
             <span>{t('nav.overview')}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={view === 'graph'}
+            className={`dsh-swarm-seg-btn ${view === 'graph' ? 'is-active' : ''}`}
+            onClick={() => setView('graph')}
+          >
+            <span>{t('nav.graph')}</span>
           </button>
           <button
             type="button"
@@ -1208,6 +1207,16 @@ export function SwarmPane({ sessionId: propSessionId, useTabInfo, localeSource, 
         </div>
       )}
 
+      {view === 'graph' && (
+        <SwarmGraph
+          swarm={swarm}
+          posts={posts}
+          onOpenChat={openMemberChat}
+          t={t}
+          now={now}
+        />
+      )}
+
       {view === 'board' && (
         <div className="dsh-swarm-board-wrap">
           <div className="dsh-swarm-board-filters">
@@ -1275,11 +1284,17 @@ export function SwarmPane({ sessionId: propSessionId, useTabInfo, localeSource, 
                   <article key={post.seq} className={postCls} data-swarm-seq={post.seq}>
                     <header className="dsh-swarm-post-head">
                       <div className="dsh-swarm-post-author-wrap">
-                        <span
-                          className="dsh-swarm-avatar-dot"
-                          style={{ background: authorColor(post.author) }}
-                          aria-hidden="true"
-                        />
+                        {post.author === 'user' || post.author === 'system' ? (
+                          <SwarmAuthorBadge kind={post.author} />
+                        ) : (
+                          <BeeSprite
+                            name={post.author}
+                            role={swarm.members?.[post.author]?.role}
+                            state="waiting"
+                            landed
+                            size="sm"
+                          />
+                        )}
                         <span className="dsh-swarm-post-author">@{post.author}</span>
                         <span className="dsh-swarm-post-seq">#{post.seq}</span>
                         {post.channel && post.channel !== 'main' && (

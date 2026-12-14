@@ -22,6 +22,7 @@ function createMockReact() {
     useMemo: (fn) => fn(),
     useCallback: (fn) => fn,
     useRef: (init) => ({ current: init }),
+    useId: () => 'mock-id',
     useSyncExternalStore: (_sub, getSnap) => getSnap(),
   }
 }
@@ -286,17 +287,121 @@ test('client.js VM smoke test: loads cleanly with mock host require(react), regi
   assert.equal(activeItems[0].id, 'swarm:overview')
   assert.equal(activeItems[1].id, 'member:coder')
 
+  // Verify PR #3: symmetric zh/en locale keys + BeeSprite + SwarmGraph (Hive Map, Mention Graph, Replay)
+  const zhKeys = Object.keys(exported.__test.zh).sort()
+  const enKeys = Object.keys(exported.__test.en).sort()
+  assert.deepEqual(zhKeys, enKeys, 'zh and en locale dictionaries must have identical key sets')
+  assert.equal(exported.__test.zh['nav.graph'], '关系图')
+  assert.equal(exported.__test.zh['graph.mode.hive'], '蜂巢图')
+  assert.equal(exported.__test.zh['graph.mode.mentions'], '提及关系图')
+
+  const {
+    BeeSprite,
+    buildBeePixels,
+    getBeeHue,
+    getBeeDataUri,
+    SwarmGraph,
+    buildHiveMapModel,
+    buildMentionGraphModel,
+    computeMentionLayout,
+    computeEdgeGeom,
+  } = exported.__test
+
+  // BeeSprite: coordinator gets hue 46 + ruby crown; worker gets deterministic hue without crown
+  assert.equal(getBeeHue('coordinator', 'coordinator'), 46)
+  assert.equal(getBeeHue('bee-alpha'), getBeeHue('bee-alpha'))
+  const queenPixels = buildBeePixels('coordinator', 'working', 0, 'coordinator')
+  const workerPixelsF0 = buildBeePixels('bee-alpha', 'working', 0, 'worker')
+  const workerPixelsF1 = buildBeePixels('bee-alpha', 'working', 1, 'worker')
+  const sleepingPixels = buildBeePixels('bee-alpha', 'waiting', 0, 'worker')
+  assert.ok(queenPixels.some((p) => p.fill === '#E4566A'), 'coordinator bee must wear ruby crown')
+  assert.ok(!workerPixelsF0.some((p) => p.fill === '#E4566A'), 'worker bee should have antennae, not crown')
+  assert.notEqual(JSON.stringify(workerPixelsF0), JSON.stringify(workerPixelsF1), 'working frames 0 and 1 must flap wings')
+  assert.ok(sleepingPixels.some((p) => p.fill === '#8C90A6'), 'waiting bee must show sleeping Z pixels')
+
+  const dataUri = getBeeDataUri('coordinator', 'working', 0, 'coordinator')
+  assert.ok(dataUri.startsWith('data:image/svg+xml;utf8,'), 'getBeeDataUri must emit SVG data URI')
+  for (const st of ['working', 'waiting', 'stopped', 'killed']) {
+    for (const sz of ['sm', 'md', 'lg']) {
+      const el = BeeSprite({ name: 'bee-alpha', state: st, size: sz })
+      assert.ok(el && el.type, `BeeSprite should render cleanly for state=${st}, size=${sz}`)
+    }
+  }
+
+  // SwarmGraph: Hive Map + Mention Graph + Replay stepping + >16 staggered layout
+  const graphSwarm = {
+    swarmId: 'root-g',
+    rootSessionId: 'root-g',
+    title: '蜂群图谱测试',
+    active: true,
+    done: false,
+    latestSeq: 3,
+    createdAt: 1700000000000,
+    updatedAt: 1700000030000,
+    channels: ['main'],
+    members: {
+      coordinator: { name: 'coordinator', role: 'coordinator', state: 'working', sessionId: 'root-g', channels: ['main'], createdAt: 1700000000000 },
+      'bee-alpha': { name: 'bee-alpha', role: 'worker', parentName: 'coordinator', state: 'working', sessionId: 'c-1', channels: ['main'], createdAt: 1700000001000 },
+      'bee-beta': { name: 'bee-beta', role: 'worker', parentName: 'coordinator', state: 'waiting', sessionId: 'c-2', channels: ['main'], createdAt: 1700000002000 },
+      'bee-idle': { name: 'bee-idle', role: 'worker', parentName: 'coordinator', state: 'killed', sessionId: 'c-3', channels: ['main'], createdAt: 1700000003000 },
+    },
+    plan: {
+      goal: { title: 'Graph Test', line: 'Verify hive and mention graphs' },
+      tasks: { 'bee-alpha': 'Task A', 'bee-beta': 'Task B' },
+      threads: [{ id: 't1', title: 'Core', goal: 'Build core', tasks: ['bee-alpha', 'bee-beta'] }],
+    },
+  }
+  const graphPosts = [
+    { seq: 1, ts: 1700000005000, author: 'coordinator', channel: 'main', body: '@bee-alpha start', mentions: ['bee-alpha'], channels: [], all: false },
+    { seq: 2, ts: 1700000010000, author: 'bee-alpha', channel: 'main', body: '@bee-beta handoff', mentions: ['bee-beta'], channels: [], all: false },
+    { seq: 3, ts: 1700000015000, author: 'coordinator', channel: 'main', body: '@all status check', mentions: [], channels: [], all: true },
+  ]
+
+  const hiveModel = buildHiveMapModel(graphSwarm, graphPosts, { seq: 2, nowMs: 1700000020000, t: tZh })
+  assert.ok(hiveModel && Array.isArray(hiveModel.hexCells) && hiveModel.hexCells.length >= 2)
+  assert.ok(Array.isArray(hiveModel.bees) && hiveModel.bees.length >= 3)
+
+  const mentionStep1 = buildMentionGraphModel(graphSwarm, graphPosts, { upto: 1, replaying: true })
+  const mentionFull = buildMentionGraphModel(graphSwarm, graphPosts, { upto: null, expandAll: false })
+  const mentionExpanded = buildMentionGraphModel(graphSwarm, graphPosts, { upto: null, expandAll: true })
+  const mentionHidden = buildMentionGraphModel(graphSwarm, graphPosts, { upto: null, hideInactive: true })
+  assert.equal(mentionStep1.edges.length, 1, 'replay upto=1 should show only 1 directed edge')
+  assert.equal(mentionFull.edges.length, 2, 'without expandAll, @all should not explode into broadcast edges')
+  assert.ok(mentionExpanded.edges.length > mentionFull.edges.length, 'expandAll=true must expand @all into directed edges')
+  assert.ok(!mentionHidden.nodes.some((n) => n.id === 'bee-idle'), 'hideInactive=true should hide inactive killed member')
+
+  const bigNodes = Array.from({ length: 18 }, (_, i) => ({ id: i === 0 ? 'coordinator' : `w-${i}`, row: i === 0 ? 0 : 1 }))
+  const bigLayout = computeMentionLayout(bigNodes, 480)
+  assert.equal(bigLayout.pos.size, 18)
+  const edgeG = computeEdgeGeom({ x: 100, y: 100, w: 90, h: 28 }, { x: 260, y: 180, w: 90, h: 28 })
+  assert.match(edgeG.d, /^M[\d.-]+,[\d.-]+ Q/)
+
+  const renderedGraph = SwarmGraph({
+    swarm: graphSwarm,
+    posts: graphPosts,
+    t: tZh,
+    onOpenChat: () => {},
+  })
+  assert.ok(renderedGraph && renderedGraph.type, 'SwarmGraph should render cleanly in VM')
+
   // Teardown all effects cleanly
   for (const dispose of effects.reverse()) {
     assert.doesNotThrow(() => dispose())
   }
 })
 
-test('PR #1 C regression: styles.js and SwarmPane.jsx use official DSH --dsw-* tokens with zero raw #hex or rgba()', async () => {
-  const [stylesSrc, paneSrc] = await Promise.all([
+test('PR #1 + PR #3 regression: icon.svg is safe pixel-art SVG, and styles.js/SwarmPane.jsx/SwarmGraph.jsx use official DSH --dsw-* tokens with zero raw #hex or rgba()', async () => {
+  const [iconSrc, stylesSrc, paneSrc, graphSrc] = await Promise.all([
+    fs.readFile(path.join(ROOT_DIR, 'icon.svg'), 'utf8'),
     fs.readFile(path.join(ROOT_DIR, 'src', 'client', 'styles.js'), 'utf8'),
     fs.readFile(path.join(ROOT_DIR, 'src', 'client', 'SwarmPane.jsx'), 'utf8'),
+    fs.readFile(path.join(ROOT_DIR, 'src', 'client', 'SwarmGraph.jsx'), 'utf8'),
   ])
+
+  // icon.svg hygiene: valid crisp pixel-art bee SVG <= 16 KiB, zero scripts/external URLs
+  assert.ok(iconSrc.includes('<svg') && iconSrc.includes('<rect'), 'icon.svg must be a pixel-art SVG')
+  assert.ok(Buffer.byteLength(iconSrc, 'utf8') <= 16 * 1024, 'icon.svg should stay compact (<= 16 KiB)')
+  assert.ok(!/<script|on\w+\s*=|https?:\/\/(?!www\.w3\.org\/2000\/svg)/i.test(iconSrc), 'icon.svg must contain zero scripts or external URLs')
 
   const hexRe = /#[0-9a-fA-F]{3,8}\b/g
   const rgbaRe = /\brgba?\s*\(/g
@@ -304,6 +409,8 @@ test('PR #1 C regression: styles.js and SwarmPane.jsx use official DSH --dsw-* t
   assert.deepEqual(stylesSrc.match(rgbaRe) || [], [], 'styles.js must contain zero raw rgb()/rgba() colors')
   assert.deepEqual(paneSrc.match(hexRe) || [], [], 'SwarmPane.jsx must contain zero raw #hex colors')
   assert.deepEqual(paneSrc.match(rgbaRe) || [], [], 'SwarmPane.jsx must contain zero raw rgb()/rgba() colors')
+  assert.deepEqual(graphSrc.match(hexRe) || [], [], 'SwarmGraph.jsx must contain zero raw #hex colors')
+  assert.deepEqual(graphSrc.match(rgbaRe) || [], [], 'SwarmGraph.jsx must contain zero raw rgb()/rgba() colors')
 
   // No hardcoded pixel font-size or non-pill border-radius in styles.js
   const rawFontSizes = [...stylesSrc.matchAll(/font-size:\s*[^;]+/g)].map((m) => m[0]).filter((s) => !s.includes('var('))
@@ -313,9 +420,10 @@ test('PR #1 C regression: styles.js and SwarmPane.jsx use official DSH --dsw-* t
   assert.deepEqual(rawFontSizes, [], 'styles.js must use --dsw-font-* tokens instead of hardcoded font-size')
   assert.deepEqual(rawRadii, [], 'styles.js must use --dsw-radius-* tokens instead of hardcoded border-radius')
 
-  // Official DSH token prefixes present and undefined token absent
+  // Official DSH token prefixes present, undefined token absent, and prefers-reduced-motion honored
   assert.ok(stylesSrc.includes('var(--dsw-alias-bg-base)'))
   assert.ok(stylesSrc.includes('var(--dsw-alias-state-error-primary)'))
   assert.ok(!stylesSrc.includes('--dsw-alias-label-error'))
   assert.ok(stylesSrc.includes('color-mix(in srgb,'))
+  assert.ok(stylesSrc.includes('prefers-reduced-motion'))
 })
