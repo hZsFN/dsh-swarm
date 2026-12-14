@@ -1,62 +1,51 @@
 /**
- * Adaptive dark/light stylesheet for `dsh-swarm` using DSH `--dsw-*` tokens
- * with clean fallbacks and Antigravity Swarm UI visual craft.
+ * Adaptive dark/light stylesheet for `dsh-swarm` using official DSH `--dsw-*`
+ * design tokens with Antigravity Swarm UI visual hierarchy and layout craft.
  */
 
 export const STYLE_OWNER_ID = 'dsh-swarm'
 
 export const SWARM_CSS = `
 .dsh-swarm-root {
-  --sw-bg: var(--dsw-alias-bg-base, #ffffff);
-  --sw-surface: var(--dsw-alias-bg-layer-1, #ffffff);
-  --sw-surface-2: var(--dsw-alias-bg-layer-2, #f7f8fa);
-  --sw-surface-3: var(--dsw-alias-bg-layer-3, #eef1f5);
-  --sw-card: var(--dsw-alias-card-fill, #fafbfc);
-  --sw-card-hover: var(--dsw-alias-card-fill-hover, #f2f4f7);
-  --sw-border: var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1));
-  --sw-border-subtle: var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.06));
-  --sw-border-strong: var(--dsw-alias-border-l3, rgba(0, 0, 0, 0.14));
-  --sw-ink: var(--dsw-alias-label-primary, #14161a);
-  --sw-ink-2: var(--dsw-alias-label-secondary, #4b5563);
-  --sw-ink-3: var(--dsw-alias-label-tertiary, #737b86);
-  --sw-ink-cap: var(--dsw-alias-label-caption, #9ca3af);
-  --sw-accent: var(--dsw-static-deepseek-500, #4176e6);
-  --sw-accent-soft: color-mix(in srgb, var(--sw-accent) 12%, transparent);
-  --sw-accent-border: color-mix(in srgb, var(--sw-accent) 32%, var(--sw-border));
-  --sw-hover: var(--dsw-alias-interactive-bg-hover, rgba(38, 49, 72, 0.06));
-  --sw-active: var(--dsw-alias-interactive-bg-active, rgba(38, 49, 72, 0.1));
-  --sw-green: var(--dsw-alias-state-success-primary, #22c55e);
-  --sw-green-soft: color-mix(in srgb, var(--sw-green) 13%, transparent);
-  --sw-amber: var(--dsw-alias-state-warn-primary, #f59e0b);
-  --sw-amber-ink: var(--dsw-alias-state-warn-label, #d97706);
-  --sw-amber-soft: color-mix(in srgb, var(--sw-amber) 14%, transparent);
-  --sw-red: var(--dsw-alias-state-error-primary, #ef4444);
-  --sw-red-soft: color-mix(in srgb, var(--sw-red) 12%, transparent);
-  --sw-violet: var(--dsw-alias-state-done-primary, #7c3aed);
-  --sw-violet-soft: color-mix(in srgb, var(--sw-violet) 12%, transparent);
-  --sw-font: var(--dsw-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif);
-  --sw-code-font: var(--ds-font-family-code, "SF Mono", "JetBrains Mono", Consolas, monospace);
-  --sw-radius-sm: var(--dsw-radius-sm, 8px);
-  --sw-radius-md: var(--dsw-radius-md, 12px);
-  --sw-radius-lg: var(--dsw-radius-lg, 16px);
-
+  position: relative;
+  isolation: isolate;
   display: flex;
   flex-direction: column;
+  width: 100%;
   height: 100%;
   min-height: 0;
   min-width: 0;
-  background: var(--sw-bg);
-  color: var(--sw-ink);
-  font-family: var(--sw-font);
-  font-size: 13px;
-  line-height: 1.45;
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+  font: var(--dsw-font-xs-13);
   overflow: hidden;
+}
+
+/* When mounted inside DSH conversation.view with composer overlay, reserve
+   bottom clearance so the floating chat composer never covers Swarm controls. */
+.dsh-swarm-root[data-conversation-composer-overlay] {
+  background: var(--dsw-alias-bg-base);
+  padding-bottom: calc(var(--dsh-composer-height, 152px) + 8px);
 }
 
 .dsh-swarm-root *,
 .dsh-swarm-root *::before,
 .dsh-swarm-root *::after {
   box-sizing: border-box;
+}
+
+.dsh-swarm-root ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.dsh-swarm-root ::-webkit-scrollbar-thumb {
+  background: var(--dsw-alias-scrollbar-bg-l2);
+  border-radius: 9999px;
+}
+
+.dsh-swarm-root ::-webkit-scrollbar-thumb:hover {
+  background: var(--dsw-alias-scrollbar-hover-l2);
 }
 
 /* Tab Title Chip */
@@ -69,7 +58,7 @@ export const SWARM_CSS = `
 
 .dsh-swarm-tab-icon {
   flex: none;
-  color: var(--dsw-alias-label-tertiary, #737b86);
+  color: var(--dsw-alias-label-tertiary);
 }
 
 .dsh-swarm-tab-badge {
@@ -79,22 +68,24 @@ export const SWARM_CSS = `
   min-width: 16px;
   height: 16px;
   padding: 0 5px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--dsw-alias-state-success-primary, #22c55e) 16%, transparent);
-  color: var(--dsw-alias-state-success-primary, #22c55e);
-  font-size: 11px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 16%, transparent);
+  color: var(--dsw-alias-state-success-primary);
+  font: var(--dsw-font-xxxs-strong-11);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
 /* Empty State */
 .dsh-swarm-empty-wrap {
-  flex: 1 1 auto;
+  flex: 1 1 0;
+  min-height: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 24px 18px;
   overflow-y: auto;
+  overscroll-behavior-y: none;
 }
 
 .dsh-swarm-empty-card {
@@ -105,46 +96,51 @@ export const SWARM_CSS = `
   align-items: center;
   text-align: center;
   gap: 12px;
-  padding: 26px 22px;
-  border-radius: var(--sw-radius-lg);
-  background: var(--sw-card);
-  border: 1px solid var(--sw-border);
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04);
+  padding: 24px 22px;
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsw-alias-card-fill);
+  border: 1px solid var(--dsw-alias-border-l2);
+  box-shadow: 0 4px 20px var(--dsw-alias-bg-mask-2);
 }
 
 .dsh-swarm-empty-emblem {
   width: 48px;
   height: 48px;
-  border-radius: 14px;
+  border-radius: var(--dsw-radius-md);
   display: grid;
   place-items: center;
-  background: var(--sw-accent-soft);
-  color: var(--sw-accent);
-  border: 1px solid var(--sw-accent-border);
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent);
+  color: var(--dsw-alias-state-business-primary);
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-business-primary) 28%, var(--dsw-alias-border-l2));
 }
 
 .dsh-swarm-empty-title {
   margin: 0;
-  font-size: 15px;
+  font: var(--dsw-font-markdown-h4);
   font-weight: 600;
-  color: var(--sw-ink);
+  color: var(--dsw-alias-label-primary);
 }
 
 .dsh-swarm-empty-sub {
   margin: 0;
-  font-size: 12.5px;
-  color: var(--sw-ink-2);
+  font: var(--dsw-font-xxs-12);
+  color: var(--dsw-alias-label-secondary);
+}
+
+.dsh-swarm-empty-sub.is-centered {
+  text-align: center;
+  max-width: 320px;
 }
 
 .dsh-swarm-empty-cmd {
   width: 100%;
   padding: 9px 12px;
-  border-radius: var(--sw-radius-sm);
-  background: var(--sw-surface-2);
-  border: 1px solid var(--sw-border-subtle);
-  font-family: var(--sw-code-font);
-  font-size: 12px;
-  color: var(--sw-ink);
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-layer-2);
+  border: 1px solid var(--dsw-alias-border-l1);
+  font-family: var(--dsw-font-markdown-code-font-family);
+  font-size: var(--dsw-font-xxs-12-font-size);
+  color: var(--dsw-alias-label-primary);
   user-select: all;
 }
 
@@ -161,12 +157,11 @@ export const SWARM_CSS = `
   align-items: center;
   gap: 5px;
   padding: 3px 9px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--sw-ink-2);
-  background: var(--sw-surface-2);
-  border: 1px solid var(--sw-border-subtle);
+  border-radius: 9999px;
+  font: var(--dsw-font-xxxs-strong-11);
+  color: var(--dsw-alias-label-secondary);
+  background: var(--dsw-alias-bg-layer-2);
+  border: 1px solid var(--dsw-alias-border-l1);
 }
 
 /* Header */
@@ -176,8 +171,8 @@ export const SWARM_CSS = `
   flex-direction: column;
   gap: 8px;
   padding: 12px 14px 10px;
-  border-bottom: 1px solid var(--sw-border-subtle);
-  background: var(--sw-surface);
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-layer-1);
 }
 
 .dsh-swarm-header-top {
@@ -198,9 +193,9 @@ export const SWARM_CSS = `
 
 .dsh-swarm-title {
   margin: 0;
-  font-size: 14px;
+  font: var(--dsw-font-s-strong-14);
   font-weight: 600;
-  color: var(--sw-ink);
+  color: var(--dsw-alias-label-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -218,19 +213,18 @@ export const SWARM_CSS = `
   width: 100%;
   min-width: 0;
   padding: 4px 8px;
-  border-radius: 7px;
-  border: 1px solid var(--sw-border);
-  background: var(--sw-surface-2);
-  color: var(--sw-ink);
-  font-family: inherit;
-  font-size: 12.5px;
+  border-radius: var(--dsw-radius-sm);
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-primary);
+  font: var(--dsw-font-xxs-12);
   outline: none;
   transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 
 .dsh-swarm-input:focus {
-  border-color: var(--sw-accent);
-  box-shadow: 0 0 0 2px var(--sw-accent-soft);
+  border-color: var(--dsw-alias-state-business-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-state-business-primary) 16%, transparent);
 }
 
 .dsh-swarm-header-meta {
@@ -253,39 +247,37 @@ export const SWARM_CSS = `
   align-items: center;
   gap: 5px;
   padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 1.4;
-  border: 1px solid var(--sw-border-subtle);
-  background: var(--sw-surface-2);
-  color: var(--sw-ink-2);
+  border-radius: 9999px;
+  font: var(--dsw-font-xxxs-strong-11);
+  border: 1px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-secondary);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .dsh-swarm-pill.is-working {
-  background: var(--sw-green-soft);
-  border-color: color-mix(in srgb, var(--sw-green) 30%, transparent);
-  color: var(--sw-green);
+  background: var(--dsw-alias-state-success-tertiary);
+  border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary) 30%, transparent);
+  color: var(--dsw-alias-state-success-primary);
 }
 
 .dsh-swarm-pill.is-waiting {
-  background: var(--sw-amber-soft);
-  border-color: color-mix(in srgb, var(--sw-amber) 30%, transparent);
-  color: var(--sw-amber-ink);
+  background: var(--dsw-alias-state-warn-tertiary);
+  border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 30%, transparent);
+  color: var(--dsw-alias-state-warn-label);
 }
 
 .dsh-swarm-pill.is-done {
-  background: var(--sw-violet-soft);
-  border-color: color-mix(in srgb, var(--sw-violet) 28%, transparent);
-  color: var(--sw-violet);
+  background: color-mix(in srgb, var(--dsw-alias-state-done-primary) 14%, transparent);
+  border-color: color-mix(in srgb, var(--dsw-alias-state-done-primary) 30%, transparent);
+  color: var(--dsw-alias-state-done-primary);
 }
 
 .dsh-swarm-pill.is-seq {
-  font-family: var(--sw-code-font);
-  font-size: 11px;
-  color: var(--sw-ink-3);
+  font-family: var(--dsw-font-markdown-code-font-family);
+  font-size: var(--dsw-font-xxxs-11-font-size);
+  color: var(--dsw-alias-label-tertiary);
 }
 
 .dsh-swarm-actions-row {
@@ -299,34 +291,34 @@ export const SWARM_CSS = `
 .dsh-swarm-dot {
   width: 7px;
   height: 7px;
-  border-radius: 50%;
+  border-radius: 9999px;
   flex: none;
   display: inline-block;
-  background: var(--sw-ink-3);
+  background: var(--dsw-alias-state-idle-primary);
 }
 
 .dsh-swarm-dot.working {
-  background: var(--sw-green);
-  box-shadow: 0 0 0 0 color-mix(in srgb, var(--sw-green) 50%, transparent);
+  background: var(--dsw-alias-state-success-primary);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--dsw-alias-state-success-primary) 50%, transparent);
   animation: dsh-swarm-pulse 1.8s ease-out infinite;
 }
 
 .dsh-swarm-dot.waiting {
-  background: var(--sw-amber);
+  background: var(--dsw-alias-state-warn-primary);
 }
 
 .dsh-swarm-dot.stopped {
-  background: var(--sw-ink-3);
+  background: var(--dsw-alias-state-idle-primary);
   opacity: 0.65;
 }
 
 .dsh-swarm-dot.killed {
-  background: var(--sw-red);
+  background: var(--dsw-alias-state-error-primary);
   opacity: 0.55;
 }
 
 @keyframes dsh-swarm-pulse {
-  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--sw-green) 55%, transparent); }
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--dsw-alias-state-success-primary) 55%, transparent); }
   70% { box-shadow: 0 0 0 5px transparent; }
   100% { box-shadow: 0 0 0 0 transparent; }
 }
@@ -345,22 +337,20 @@ export const SWARM_CSS = `
   gap: 4px;
   height: 26px;
   padding: 0 9px;
-  border-radius: 7px;
-  border: 1px solid var(--sw-border);
-  background: var(--sw-surface-2);
-  color: var(--sw-ink-2);
-  font-family: inherit;
-  font-size: 11.5px;
-  font-weight: 500;
+  border-radius: var(--dsw-radius-sm);
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-secondary);
+  font: var(--dsw-font-xxs-strong-12);
   cursor: pointer;
   white-space: nowrap;
   transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
 }
 
 .dsh-swarm-btn:hover:not(:disabled) {
-  background: var(--sw-hover);
-  color: var(--sw-ink);
-  border-color: var(--sw-border-strong);
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+  border-color: var(--dsw-alias-border-l3);
 }
 
 .dsh-swarm-btn:disabled {
@@ -374,33 +364,33 @@ export const SWARM_CSS = `
 }
 
 .dsh-swarm-btn.is-primary {
-  background: var(--sw-accent);
-  border-color: var(--sw-accent);
-  color: #ffffff;
+  background: var(--dsw-alias-button-primary-fill);
+  border-color: var(--dsw-alias-button-primary-fill);
+  color: var(--dsw-alias-label-primary-foreground);
 }
 
 .dsh-swarm-btn.is-primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--sw-accent) 88%, #000000);
-  border-color: color-mix(in srgb, var(--sw-accent) 88%, #000000);
-  color: #ffffff;
+  background: var(--dsw-alias-button-primary-hover);
+  border-color: var(--dsw-alias-button-primary-hover);
+  color: var(--dsw-alias-label-primary-foreground);
 }
 
 .dsh-swarm-btn.is-danger {
-  color: var(--sw-red);
-  border-color: color-mix(in srgb, var(--sw-red) 34%, var(--sw-border));
-  background: var(--sw-red-soft);
+  color: var(--dsw-alias-state-error-primary);
+  border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 34%, var(--dsw-alias-border-l2));
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent);
 }
 
 .dsh-swarm-btn.is-danger:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--sw-red) 20%, transparent);
-  color: var(--sw-red);
+  background: var(--dsw-alias-interactive-bg-hover-danger);
+  color: var(--dsw-alias-state-error-primary);
 }
 
 .dsh-swarm-btn.is-sm {
   height: 23px;
   padding: 0 7px;
-  font-size: 11px;
-  border-radius: 6px;
+  font: var(--dsw-font-xxxs-strong-11);
+  border-radius: var(--dsw-radius-xs);
 }
 
 /* Segmented Navigation */
@@ -409,9 +399,9 @@ export const SWARM_CSS = `
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 3px;
   padding: 3px;
-  border-radius: 10px;
-  background: var(--sw-surface-2);
-  border: 1px solid var(--sw-border-subtle);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-2);
+  border: 1px solid var(--dsw-alias-border-l1);
 }
 
 .dsh-swarm-seg-btn {
@@ -422,71 +412,75 @@ export const SWARM_CSS = `
   height: 28px;
   padding: 0 8px;
   border: 1px solid transparent;
-  border-radius: 7px;
+  border-radius: var(--dsw-radius-sm);
   background: transparent;
-  color: var(--sw-ink-2);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
+  color: var(--dsw-alias-label-secondary);
+  font: var(--dsw-font-xxs-strong-12);
   cursor: pointer;
   white-space: nowrap;
   transition: background 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
 }
 
 .dsh-swarm-seg-btn:hover:not(.is-active) {
-  color: var(--sw-ink);
-  background: color-mix(in srgb, var(--sw-surface) 55%, transparent);
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
 }
 
 .dsh-swarm-seg-btn.is-active {
-  background: var(--sw-surface);
-  color: var(--sw-ink);
+  background: var(--dsw-alias-button-ghost-active-fill);
+  color: var(--dsw-alias-label-primary);
   font-weight: 600;
-  border-color: var(--sw-border-subtle);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  border-color: var(--dsw-alias-button-ghost-active-border);
+  box-shadow: 0 1px 3px var(--dsw-alias-bg-mask-2);
 }
 
 .dsh-swarm-seg-count {
   padding: 0 5px;
-  border-radius: 999px;
-  font-size: 10.5px;
+  border-radius: 9999px;
+  font: var(--dsw-font-xxxs-strong-11);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  background: var(--sw-surface-3);
-  color: var(--sw-ink-2);
+  background: var(--dsw-alias-bg-layer-3);
+  color: var(--dsw-alias-label-secondary);
 }
 
 .dsh-swarm-seg-btn.is-active .dsh-swarm-seg-count {
-  background: var(--sw-accent-soft);
-  color: var(--sw-accent);
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 14%, transparent);
+  color: var(--dsw-alias-state-business-primary);
 }
 
 /* Notice banner */
 .dsh-swarm-notice {
   margin: 8px 14px 0;
   padding: 7px 10px;
-  border-radius: 8px;
-  font-size: 12px;
+  border-radius: var(--dsw-radius-sm);
+  font: var(--dsw-font-xxs-12);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  background: var(--sw-accent-soft);
-  border: 1px solid var(--sw-accent-border);
-  color: var(--sw-ink);
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-business-primary) 28%, var(--dsw-alias-border-l2));
+  color: var(--dsw-alias-label-primary);
 }
 
 .dsh-swarm-notice.is-error {
-  background: var(--sw-red-soft);
-  border-color: color-mix(in srgb, var(--sw-red) 35%, transparent);
-  color: var(--sw-red);
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 12%, transparent);
+  border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 35%, transparent);
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.dsh-swarm-notice.is-full {
+  margin: 0;
+  width: 100%;
 }
 
 /* Scrollable body */
 .dsh-swarm-body {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior-y: none;
   padding: 12px 14px 16px;
   display: flex;
   flex-direction: column;
@@ -508,10 +502,10 @@ export const SWARM_CSS = `
 
 .dsh-swarm-section-title {
   margin: 0;
-  font-size: 11.5px;
+  font: var(--dsw-font-xxxs-strong-11);
   font-weight: 600;
   letter-spacing: 0.02em;
-  color: var(--sw-ink-3);
+  color: var(--dsw-alias-label-tertiary);
   text-transform: uppercase;
 }
 
@@ -519,10 +513,8 @@ export const SWARM_CSS = `
   border: none;
   background: transparent;
   padding: 0;
-  color: var(--sw-accent);
-  font-family: inherit;
-  font-size: 11.5px;
-  font-weight: 500;
+  color: var(--dsw-alias-link);
+  font: var(--dsw-font-xxxs-strong-11);
   cursor: pointer;
 }
 
@@ -537,9 +529,9 @@ export const SWARM_CSS = `
   flex-direction: column;
   gap: 8px;
   padding: 12px 14px;
-  border-radius: var(--sw-radius-md);
-  background: var(--sw-card);
-  border: 1px solid var(--sw-border);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-card-fill);
+  border: 1px solid var(--dsw-alias-border-l2);
   overflow: hidden;
 }
 
@@ -550,48 +542,47 @@ export const SWARM_CSS = `
   left: 0;
   right: 0;
   height: 2px;
-  background: linear-gradient(90deg, var(--sw-accent), var(--sw-green));
+  background: linear-gradient(90deg, var(--dsw-alias-state-business-primary), var(--dsw-alias-state-success-primary));
   opacity: 0.85;
 }
 
 .dsh-swarm-goal-eyebrow {
-  font-size: 11px;
+  font: var(--dsw-font-xxxs-strong-11);
   font-weight: 600;
-  color: var(--sw-accent);
+  color: var(--dsw-alias-state-business-primary);
   letter-spacing: 0.03em;
 }
 
 .dsh-swarm-goal-title {
   margin: 0;
-  font-size: 14.5px;
+  font: var(--dsw-font-markdown-h4);
   font-weight: 600;
-  color: var(--sw-ink);
+  color: var(--dsw-alias-label-primary);
   line-height: 1.35;
 }
 
 .dsh-swarm-goal-line {
   margin: 0;
-  font-size: 12.5px;
-  color: var(--sw-ink-2);
-  line-height: 1.45;
+  font: var(--dsw-font-xxs-12);
+  color: var(--dsw-alias-label-secondary);
 }
 
 .dsh-swarm-progress-track {
   display: flex;
   height: 5px;
-  border-radius: 999px;
+  border-radius: 9999px;
   overflow: hidden;
-  background: var(--sw-surface-3);
+  background: var(--dsw-alias-bg-layer-3);
   gap: 1px;
 }
 
-.dsh-swarm-progress-seg.working { background: var(--sw-green); }
-.dsh-swarm-progress-seg.waiting { background: var(--sw-amber); }
-.dsh-swarm-progress-seg.stopped { background: var(--sw-ink-3); opacity: 0.5; }
+.dsh-swarm-progress-seg.working { background: var(--dsw-alias-state-success-primary); }
+.dsh-swarm-progress-seg.waiting { background: var(--dsw-alias-state-warn-primary); }
+.dsh-swarm-progress-seg.stopped { background: var(--dsw-alias-state-idle-primary); opacity: 0.5; }
 
 .dsh-swarm-goal-foot {
-  font-size: 11.5px;
-  color: var(--sw-ink-3);
+  font: var(--dsw-font-xxxs-11);
+  color: var(--dsw-alias-label-tertiary);
   font-variant-numeric: tabular-nums;
 }
 
@@ -607,22 +598,22 @@ export const SWARM_CSS = `
   flex-direction: column;
   gap: 8px;
   padding: 11px 12px;
-  border-radius: var(--sw-radius-md);
-  background: var(--sw-card);
-  border: 1px solid var(--sw-border);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-card-fill);
+  border: 1px solid var(--dsw-alias-border-l2);
 }
 
 .dsh-swarm-thread-title {
   margin: 0;
-  font-size: 13px;
+  font: var(--dsw-font-xs-strong-13);
   font-weight: 600;
-  color: var(--sw-ink);
+  color: var(--dsw-alias-label-primary);
 }
 
 .dsh-swarm-thread-goal {
   margin: 2px 0 0;
-  font-size: 12px;
-  color: var(--sw-ink-2);
+  font: var(--dsw-font-xxs-12);
+  color: var(--dsw-alias-label-secondary);
 }
 
 .dsh-swarm-thread-tasks {
@@ -639,12 +630,11 @@ export const SWARM_CSS = `
   width: 100%;
   text-align: left;
   padding: 6px 9px;
-  border-radius: 8px;
-  border: 1px solid var(--sw-border-subtle);
-  background: var(--sw-surface);
-  color: var(--sw-ink);
-  font-family: inherit;
-  font-size: 12px;
+  border-radius: var(--dsw-radius-sm);
+  border: 1px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  font: var(--dsw-font-xxs-12);
   transition: background 120ms ease, border-color 120ms ease;
 }
 
@@ -653,8 +643,8 @@ export const SWARM_CSS = `
 }
 
 .dsh-swarm-member-chip.is-clickable:hover {
-  background: var(--sw-hover);
-  border-color: var(--sw-accent-border);
+  background: var(--dsw-alias-interactive-bg-hover);
+  border-color: color-mix(in srgb, var(--dsw-alias-state-business-primary) 34%, var(--dsw-alias-border-l2));
 }
 
 .dsh-swarm-member-chip.is-killed {
@@ -670,10 +660,10 @@ export const SWARM_CSS = `
 }
 
 .dsh-swarm-member-chip-name {
-  font-family: var(--sw-code-font);
-  font-size: 11.5px;
+  font-family: var(--dsw-font-markdown-code-font-family);
+  font-size: var(--dsw-font-xxxs-11-font-size);
   font-weight: 600;
-  color: var(--sw-ink);
+  color: var(--dsw-alias-label-primary);
   flex: none;
 }
 
@@ -682,7 +672,7 @@ export const SWARM_CSS = `
 }
 
 .dsh-swarm-member-chip-task {
-  color: var(--sw-ink-2);
+  color: var(--dsw-alias-label-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -690,8 +680,8 @@ export const SWARM_CSS = `
 
 .dsh-swarm-member-chip-arrow {
   flex: none;
-  color: var(--sw-ink-3);
-  font-size: 11px;
+  color: var(--dsw-alias-label-tertiary);
+  font: var(--dsw-font-xxxs-11);
 }
 
 /* Roster Cards */
@@ -706,14 +696,14 @@ export const SWARM_CSS = `
   flex-direction: column;
   gap: 7px;
   padding: 10px 12px;
-  border-radius: var(--sw-radius-md);
-  background: var(--sw-card);
-  border: 1px solid var(--sw-border);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-card-fill);
+  border: 1px solid var(--dsw-alias-border-l2);
   transition: border-color 140ms ease;
 }
 
 .dsh-swarm-member-card.is-working {
-  border-color: color-mix(in srgb, var(--sw-green) 32%, var(--sw-border));
+  border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary) 34%, var(--dsw-alias-border-l2));
 }
 
 .dsh-swarm-member-card.is-killed {
@@ -736,10 +726,10 @@ export const SWARM_CSS = `
 }
 
 .dsh-swarm-member-name {
-  font-family: var(--sw-code-font);
-  font-size: 12.5px;
+  font-family: var(--dsw-font-markdown-code-font-family);
+  font-size: var(--dsw-font-xxs-12-font-size);
   font-weight: 600;
-  color: var(--sw-ink);
+  color: var(--dsw-alias-label-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -747,22 +737,22 @@ export const SWARM_CSS = `
 
 .dsh-swarm-member-card.is-killed .dsh-swarm-member-name {
   text-decoration: line-through;
-  color: var(--sw-ink-3);
+  color: var(--dsw-alias-label-tertiary);
 }
 
 .dsh-swarm-role-tag {
-  font-size: 10.5px;
+  font: var(--dsw-font-xxxs-11);
   padding: 1px 6px;
-  border-radius: 5px;
-  background: var(--sw-surface-3);
-  color: var(--sw-ink-2);
+  border-radius: var(--dsw-radius-xs);
+  background: var(--dsw-alias-bg-layer-3);
+  color: var(--dsw-alias-label-secondary);
   flex: none;
 }
 
 .dsh-swarm-member-brief {
   margin: 0;
-  font-size: 12px;
-  color: var(--sw-ink-2);
+  font: var(--dsw-font-xxs-12);
+  color: var(--dsw-alias-label-secondary);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -781,11 +771,11 @@ export const SWARM_CSS = `
   align-items: center;
   gap: 4px;
   padding: 1px 6px;
-  border-radius: 5px;
-  font-size: 11px;
-  background: var(--sw-surface-2);
-  border: 1px solid var(--sw-border-subtle);
-  color: var(--sw-ink-2);
+  border-radius: var(--dsw-radius-xs);
+  font: var(--dsw-font-xxxs-11);
+  background: var(--dsw-alias-bg-layer-2);
+  border: 1px solid var(--dsw-alias-border-l1);
+  color: var(--dsw-alias-label-secondary);
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -793,21 +783,63 @@ export const SWARM_CSS = `
 }
 
 .dsh-swarm-tag.is-channel {
-  color: var(--sw-accent);
-  background: var(--sw-accent-soft);
+  color: var(--dsw-alias-state-business-primary);
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent);
   border-color: transparent;
 }
 
+.dsh-swarm-tag.is-model {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-layer-2);
+}
+
+/* Scoped Per-Worker Model Editor */
+.dsh-swarm-model-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-layer-2);
+  border: 1px solid var(--dsw-alias-border-l2);
+}
+
+.dsh-swarm-model-editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.dsh-swarm-model-editor-title {
+  font: var(--dsw-font-xxxs-strong-11);
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+}
+
+.dsh-swarm-model-editor-hint {
+  font: var(--dsw-font-xxxs-11);
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.dsh-swarm-model-editor-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
 .dsh-swarm-model-select {
-  height: 22px;
-  max-width: 190px;
-  padding: 0 6px;
-  border-radius: 5px;
-  border: 1px solid var(--sw-border);
-  background: var(--sw-surface);
-  color: var(--sw-ink);
-  font-family: var(--sw-code-font);
-  font-size: 11px;
+  flex: 1 1 180px;
+  min-width: 0;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: var(--dsw-radius-xs);
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  font-family: var(--dsw-font-markdown-code-font-family);
+  font-size: var(--dsw-font-xxxs-11-font-size);
   cursor: pointer;
 }
 
@@ -817,12 +849,12 @@ export const SWARM_CSS = `
   justify-content: space-between;
   gap: 8px;
   padding-top: 4px;
-  border-top: 1px solid var(--sw-border-subtle);
+  border-top: 1px solid var(--dsw-alias-border-l1);
 }
 
 .dsh-swarm-member-seq {
-  font-size: 11px;
-  color: var(--sw-ink-3);
+  font: var(--dsw-font-xxxs-11);
+  color: var(--dsw-alias-label-tertiary);
   font-variant-numeric: tabular-nums;
 }
 
@@ -830,6 +862,8 @@ export const SWARM_CSS = `
   display: flex;
   align-items: center;
   gap: 5px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 /* Screenshot Filmstrip & Timeline */
@@ -847,10 +881,10 @@ export const SWARM_CSS = `
   scroll-snap-align: start;
   display: flex;
   flex-direction: column;
-  border-radius: 9px;
+  border-radius: var(--dsw-radius-sm);
   overflow: hidden;
-  border: 1px solid var(--sw-border);
-  background: var(--sw-card);
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-card-fill);
   cursor: pointer;
   padding: 0;
   text-align: left;
@@ -860,14 +894,14 @@ export const SWARM_CSS = `
 
 .dsh-swarm-shot-card:hover {
   transform: translateY(-1px);
-  border-color: var(--sw-accent-border);
+  border-color: color-mix(in srgb, var(--dsw-alias-state-business-primary) 34%, var(--dsw-alias-border-l2));
 }
 
 .dsh-swarm-shot-thumb-wrap {
   position: relative;
   width: 100%;
   aspect-ratio: 16 / 10;
-  background: var(--sw-surface-3);
+  background: var(--dsw-alias-bg-layer-3);
   overflow: hidden;
 }
 
@@ -892,11 +926,10 @@ export const SWARM_CSS = `
 
 .dsh-swarm-shot-badge {
   padding: 1px 6px;
-  border-radius: 999px;
-  background: rgba(15, 17, 21, 0.72);
-  color: #ffffff;
-  font-size: 10px;
-  font-weight: 500;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--dsw-alias-hovercard-bg) 82%, transparent);
+  color: var(--dsw-alias-hovercard-label-primary);
+  font: var(--dsw-font-xxxs-strong-11);
   backdrop-filter: blur(6px);
   max-width: 100%;
   overflow: hidden;
@@ -906,8 +939,8 @@ export const SWARM_CSS = `
 
 .dsh-swarm-shot-caption {
   padding: 6px 8px;
-  font-size: 11.5px;
-  color: var(--sw-ink-2);
+  font: var(--dsw-font-xxxs-11);
+  color: var(--dsw-alias-label-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -927,7 +960,7 @@ export const SWARM_CSS = `
 
 /* Board View */
 .dsh-swarm-board-wrap {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -940,8 +973,8 @@ export const SWARM_CSS = `
   flex-direction: column;
   gap: 7px;
   padding: 10px 14px;
-  border-bottom: 1px solid var(--sw-border-subtle);
-  background: var(--sw-surface);
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-layer-1);
 }
 
 .dsh-swarm-channel-row {
@@ -960,26 +993,29 @@ export const SWARM_CSS = `
   flex: none;
   height: 24px;
   padding: 0 9px;
-  border-radius: 999px;
-  border: 1px solid var(--sw-border);
-  background: var(--sw-surface-2);
-  color: var(--sw-ink-2);
-  font-family: inherit;
-  font-size: 11.5px;
-  font-weight: 500;
+  border-radius: 9999px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-secondary);
+  font: var(--dsw-font-xxxs-strong-11);
   cursor: pointer;
   white-space: nowrap;
 }
 
+.dsh-swarm-chip-btn.is-sm {
+  height: 22px;
+  padding: 0 7px;
+}
+
 .dsh-swarm-chip-btn:hover {
-  background: var(--sw-hover);
-  color: var(--sw-ink);
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
 }
 
 .dsh-swarm-chip-btn.is-active {
-  background: var(--sw-accent-soft);
-  border-color: var(--sw-accent-border);
-  color: var(--sw-accent);
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent);
+  border-color: color-mix(in srgb, var(--dsw-alias-state-business-primary) 34%, var(--dsw-alias-border-l2));
+  color: var(--dsw-alias-state-business-primary);
   font-weight: 600;
 }
 
@@ -990,9 +1026,10 @@ export const SWARM_CSS = `
 }
 
 .dsh-swarm-feed {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior-y: none;
   padding: 10px 14px;
   display: flex;
   flex-direction: column;
@@ -1004,21 +1041,21 @@ export const SWARM_CSS = `
   flex-direction: column;
   gap: 6px;
   padding: 9px 11px;
-  border-radius: var(--sw-radius-md);
-  background: var(--sw-card);
-  border: 1px solid var(--sw-border);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-card-fill);
+  border: 1px solid var(--dsw-alias-border-l2);
 }
 
 .dsh-swarm-post.is-done {
-  border-left: 3px solid var(--sw-green);
+  border-left: 3px solid var(--dsw-alias-state-success-primary);
 }
 
 .dsh-swarm-post.is-stall {
-  border-left: 3px solid var(--sw-amber);
+  border-left: 3px solid var(--dsw-alias-state-warn-primary);
 }
 
 .dsh-swarm-post.is-error {
-  border-left: 3px solid var(--sw-red);
+  border-left: 3px solid var(--dsw-alias-state-error-primary);
 }
 
 .dsh-swarm-post-head {
@@ -1038,34 +1075,35 @@ export const SWARM_CSS = `
 .dsh-swarm-avatar-dot {
   width: 8px;
   height: 8px;
-  border-radius: 50%;
+  border-radius: 9999px;
   flex: none;
 }
 
 .dsh-swarm-post-author {
-  font-family: var(--sw-code-font);
-  font-size: 12px;
+  font-family: var(--dsw-font-markdown-code-font-family);
+  font-size: var(--dsw-font-xxs-12-font-size);
   font-weight: 600;
-  color: var(--sw-ink);
+  color: var(--dsw-alias-label-primary);
 }
 
 .dsh-swarm-post-seq {
-  font-family: var(--sw-code-font);
-  font-size: 11px;
-  color: var(--sw-ink-3);
+  font-family: var(--dsw-font-markdown-code-font-family);
+  font-size: var(--dsw-font-xxxs-11-font-size);
+  color: var(--dsw-alias-label-tertiary);
 }
 
 .dsh-swarm-post-time {
-  font-size: 11px;
-  color: var(--sw-ink-3);
+  font: var(--dsw-font-xxxs-11);
+  color: var(--dsw-alias-label-tertiary);
   font-variant-numeric: tabular-nums;
   flex: none;
 }
 
 .dsh-swarm-post-body {
-  font-size: 12.5px;
+  font: var(--dsw-font-markdown-base);
+  font-size: var(--dsw-font-xxs-12-font-size);
   line-height: 1.52;
-  color: var(--sw-ink);
+  color: var(--dsw-alias-label-primary);
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -1074,36 +1112,40 @@ export const SWARM_CSS = `
   display: inline-block;
   padding: 0 5px;
   margin: 0 1px;
-  border-radius: 5px;
-  background: var(--sw-accent-soft);
-  color: var(--sw-accent);
-  font-family: var(--sw-code-font);
-  font-size: 11.5px;
+  border-radius: var(--dsw-radius-xs);
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent);
+  color: var(--dsw-alias-state-business-primary);
+  font-family: var(--dsw-font-markdown-code-font-family);
+  font-size: var(--dsw-font-xxxs-11-font-size);
   font-weight: 500;
+}
+
+.dsh-swarm-mention-chip.is-clickable {
+  cursor: pointer;
 }
 
 .dsh-swarm-tag-pill {
   display: inline-block;
   padding: 0 6px;
   margin: 0 2px;
-  border-radius: 999px;
-  font-size: 11px;
+  border-radius: 9999px;
+  font: var(--dsw-font-xxxs-strong-11);
   font-weight: 600;
 }
 
 .dsh-swarm-tag-pill.is-done {
-  background: var(--sw-green-soft);
-  color: var(--sw-green);
+  background: var(--dsw-alias-state-success-tertiary);
+  color: var(--dsw-alias-state-success-primary);
 }
 
 .dsh-swarm-tag-pill.is-stall {
-  background: var(--sw-amber-soft);
-  color: var(--sw-amber-ink);
+  background: var(--dsw-alias-state-warn-tertiary);
+  color: var(--dsw-alias-state-warn-label);
 }
 
 .dsh-swarm-tag-pill.is-error {
-  background: var(--sw-red-soft);
-  color: var(--sw-red);
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 12%, transparent);
+  color: var(--dsw-alias-state-error-primary);
 }
 
 .dsh-swarm-post-shots {
@@ -1115,10 +1157,10 @@ export const SWARM_CSS = `
 
 .dsh-swarm-post-shot-btn {
   padding: 0;
-  border: 1px solid var(--sw-border);
-  border-radius: 7px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-sm);
   overflow: hidden;
-  background: var(--sw-surface-2);
+  background: var(--dsw-alias-bg-layer-2);
   cursor: pointer;
   width: 112px;
   height: 70px;
@@ -1138,8 +1180,8 @@ export const SWARM_CSS = `
   flex-direction: column;
   gap: 6px;
   padding: 10px 14px 12px;
-  border-top: 1px solid var(--sw-border-subtle);
-  background: var(--sw-surface);
+  border-top: 1px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-layer-1);
 }
 
 .dsh-swarm-composer-bar {
@@ -1152,12 +1194,12 @@ export const SWARM_CSS = `
 .dsh-swarm-channel-select {
   height: 23px;
   padding: 0 6px;
-  border-radius: 6px;
-  border: 1px solid var(--sw-border);
-  background: var(--sw-surface-2);
-  color: var(--sw-ink);
-  font-family: var(--sw-code-font);
-  font-size: 11px;
+  border-radius: var(--dsw-radius-xs);
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-primary);
+  font-family: var(--dsw-font-markdown-code-font-family);
+  font-size: var(--dsw-font-xxxs-11-font-size);
 }
 
 .dsh-swarm-composer-row {
@@ -1173,19 +1215,17 @@ export const SWARM_CSS = `
   max-height: 110px;
   resize: vertical;
   padding: 7px 10px;
-  border-radius: 9px;
-  border: 1px solid var(--sw-border);
-  background: var(--sw-surface-2);
-  color: var(--sw-ink);
-  font-family: inherit;
-  font-size: 12.5px;
-  line-height: 1.4;
+  border-radius: var(--dsw-radius-sm);
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-primary);
+  font: var(--dsw-font-xxs-12);
   outline: none;
 }
 
 .dsh-swarm-textarea:focus {
-  border-color: var(--sw-accent);
-  box-shadow: 0 0 0 2px var(--sw-accent-soft);
+  border-color: var(--dsw-alias-state-business-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-state-business-primary) 16%, transparent);
 }
 
 /* Lightbox Modal */
@@ -1193,7 +1233,7 @@ export const SWARM_CSS = `
   position: fixed;
   inset: 0;
   z-index: 2147482000;
-  background: rgba(8, 10, 14, 0.84);
+  background: var(--dsw-alias-bg-mask-photo);
   backdrop-filter: blur(10px);
   display: flex;
   flex-direction: column;
@@ -1206,9 +1246,9 @@ export const SWARM_CSS = `
 .dsh-swarm-lightbox-img {
   max-width: min(92vw, 1120px);
   max-height: 76vh;
-  border-radius: 12px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
-  background: #000000;
+  border-radius: var(--dsw-radius-md);
+  box-shadow: 0 20px 60px var(--dsw-alias-bg-mask-3);
+  background: var(--dsw-alias-bg-presentation-stage);
   object-fit: contain;
 }
 
@@ -1220,11 +1260,26 @@ export const SWARM_CSS = `
   max-width: min(92vw, 760px);
   width: 100%;
   padding: 8px 14px;
-  border-radius: 12px;
-  background: rgba(24, 26, 32, 0.88);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #f4f6f9;
-  font-size: 12.5px;
+  border-radius: var(--dsw-radius-md);
+  background: color-mix(in srgb, var(--dsw-alias-hovercard-bg) 92%, transparent);
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-hovercard-label-primary) 14%, transparent);
+  color: var(--dsw-alias-hovercard-label-primary);
+  font: var(--dsw-font-xxs-12);
+}
+
+.dsh-swarm-lightbox-meta {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.dsh-swarm-lightbox-author {
+  font-weight: 600;
+}
+
+.dsh-swarm-lightbox-caption {
+  color: var(--dsw-alias-hovercard-label-secondary);
+  font: var(--dsw-font-xxs-12);
+  margin-top: 2px;
 }
 
 /* Defensive Tool Card Row (matches DSH DisclosureRow & ToolRow) */
@@ -1238,11 +1293,10 @@ export const SWARM_CSS = `
 .dsh-swarm-tool-row {
   display: flex;
   align-items: center;
-  height: calc(24px + var(--dsh-content-font-delta, 0px));
+  min-height: 24px;
   min-width: 0;
-  color: var(--dsw-alias-label-tertiary, #737b86);
-  font-size: var(--dsh-content-font-size-secondary, 13px);
-  line-height: calc(24px + var(--dsh-content-font-delta, 0px));
+  color: var(--dsw-alias-label-tertiary);
+  font: var(--dsw-font-xs-13);
   transition: color 100ms ease;
 }
 
@@ -1251,14 +1305,14 @@ export const SWARM_CSS = `
 }
 
 .dsh-swarm-tool-row.is-expandable:hover {
-  color: var(--dsw-alias-label-secondary, #4b5563);
+  color: var(--dsw-alias-label-secondary);
 }
 
 .dsh-swarm-tool-leading {
   position: relative;
   flex: none;
-  width: calc(16px + var(--dsh-content-font-delta, 0px));
-  height: calc(16px + var(--dsh-content-font-delta, 0px));
+  width: 16px;
+  height: 16px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1274,9 +1328,9 @@ export const SWARM_CSS = `
   flex: none;
   width: 2px;
   height: 2px;
-  border-radius: 1px;
+  border-radius: 9999px;
   margin: 0 8px;
-  background: var(--dsw-alias-label-caption, #9ca3af);
+  background: var(--dsw-alias-label-caption);
 }
 
 .dsh-swarm-tool-summary {
@@ -1288,15 +1342,15 @@ export const SWARM_CSS = `
 }
 
 .dsh-swarm-tool-summary.is-error {
-  color: var(--dsw-alias-state-error-primary, #ef4444);
+  color: var(--dsw-alias-state-error-primary);
 }
 
 .dsh-swarm-tool-summary.is-stopped {
-  color: var(--dsw-alias-state-warn-label, #d97706);
+  color: var(--dsw-alias-state-warn-label);
 }
 
 .dsh-swarm-tool-summary.is-running {
-  color: var(--dsw-alias-label-secondary, #4b5563);
+  color: var(--dsw-alias-label-secondary);
 }
 
 .dsh-swarm-tool-card {
@@ -1304,11 +1358,11 @@ export const SWARM_CSS = `
   grid-template-columns: max-content minmax(0, 1fr);
   column-gap: 14px;
   margin: 4px 0 4px 4px;
-  border: 0.5px solid var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.06));
-  border-radius: var(--dsw-radius-lg, 16px);
-  background: var(--dsw-alias-markdown-code-block, #f8fafc);
-  font-family: var(--ds-font-family-code, monospace);
-  font-size: 12px;
+  border: 0.5px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsw-alias-markdown-code-block);
+  font-family: var(--dsw-font-markdown-code-font-family);
+  font-size: var(--dsw-font-xxs-12-font-size);
 }
 
 .dsh-swarm-tool-section {
@@ -1322,11 +1376,11 @@ export const SWARM_CSS = `
 }
 
 .dsh-swarm-tool-section + .dsh-swarm-tool-section {
-  border-top: 0.5px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1));
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
 }
 
 .dsh-swarm-tool-label {
-  color: var(--dsw-alias-label-caption, #9ca3af);
+  color: var(--dsw-alias-label-caption);
   user-select: none;
 }
 
@@ -1334,11 +1388,11 @@ export const SWARM_CSS = `
   min-width: 0;
   white-space: pre-wrap;
   word-break: break-word;
-  color: var(--dsw-alias-label-secondary, #4b5563);
+  color: var(--dsw-alias-label-secondary);
 }
 
 .dsh-swarm-tool-text.is-error {
-  color: var(--dsw-alias-state-error-primary, #ef4444);
+  color: var(--dsw-alias-state-error-primary);
 }
 `
 
