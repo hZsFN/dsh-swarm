@@ -9,6 +9,8 @@ import { LOCALE_NS, createSwarmTranslator, en, resolveSwarmLocale, zh } from './
 import { buildSwarmActivityItems, registerSessionPanelSwarm } from './SessionPanelSwarm.jsx'
 import { mountSwarmStyles } from './styles.js'
 import { SWARM_TAB_ID, SWARM_TAB_KIND, SwarmGuideIcon, SwarmPane, SwarmTabTitle, buildWorkerModelGroups } from './SwarmPane.jsx'
+import { BeeSprite, SwarmAuthorBadge, buildBeePixels, getBeeAccentColor, getBeeDataUri, getBeeHue } from './BeeSprite.jsx'
+import { SwarmGraph, buildHiveMapModel, buildMentionGraphModel, computeEdgeGeom, computeMentionLayout, resolveReplayPosts } from './SwarmGraph.jsx'
 import { buildSwarmToolViewModel, registerSwarmToolCards } from './ToolCards.jsx'
 
 export const inject = ['slots']
@@ -136,6 +138,18 @@ export const __test = {
   buildSwarmActivityItems,
   buildSwarmToolViewModel,
   buildWorkerModelGroups,
+  BeeSprite,
+  SwarmAuthorBadge,
+  buildBeePixels,
+  getBeeHue,
+  getBeeAccentColor,
+  getBeeDataUri,
+  SwarmGraph,
+  buildHiveMapModel,
+  buildMentionGraphModel,
+  resolveReplayPosts,
+  computeMentionLayout,
+  computeEdgeGeom,
   SwarmPane,
   SwarmTabTitle,
   SwarmGuideIcon,

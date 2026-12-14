@@ -396,7 +396,7 @@ export const SWARM_CSS = `
 /* Segmented Navigation */
 .dsh-swarm-seg {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 3px;
   padding: 3px;
   border-radius: var(--dsw-radius-md);
@@ -1393,6 +1393,558 @@ export const SWARM_CSS = `
 
 .dsh-swarm-tool-text.is-error {
   color: var(--dsw-alias-state-error-primary);
+}
+
+/* Pixel-Art Bee Sprites */
+.dsh-swarm-empty-bee {
+  display: grid;
+  place-items: center;
+  padding: 10px 14px;
+  border-radius: var(--dsw-radius-md);
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 10%, var(--dsw-alias-bg-layer-2));
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary) 26%, var(--dsw-alias-border-l2));
+}
+
+.dsh-swarm-member-bee {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dsh-swarm-beebox {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  line-height: 0;
+}
+
+.dsh-swarm-beewrap {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  transition: transform 200ms ease;
+}
+
+.dsh-swarm-bee-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  shape-rendering: crispEdges;
+}
+
+.dsh-swarm-bee-svg.is-frame-1 {
+  opacity: 0;
+}
+
+.dsh-swarm-bee-gsh {
+  position: absolute;
+  left: 32%;
+  right: 26%;
+  bottom: 0;
+  height: 2px;
+  border-radius: 9999px;
+  background: var(--dsw-alias-bg-mask-2);
+  pointer-events: none;
+}
+
+.dsh-swarm-beebox.is-sm .dsh-swarm-bee-gsh {
+  display: none;
+}
+
+@keyframes dsh-swarm-bee-flap {
+  0% { opacity: 0; }
+  50% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes dsh-swarm-bee-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
+}
+
+.dsh-swarm-beebox.is-working:not(.is-landed) .dsh-swarm-beewrap {
+  animation: dsh-swarm-bee-bob 1.1s ease-in-out infinite;
+}
+
+.dsh-swarm-beebox.is-working:not(.is-landed) .dsh-swarm-bee-svg.is-frame-1 {
+  animation: dsh-swarm-bee-flap 200ms steps(1, end) infinite;
+}
+
+.dsh-swarm-beebox.is-waiting:not(.is-landed) .dsh-swarm-beewrap,
+.dsh-swarm-beebox.is-stopped:not(.is-landed) .dsh-swarm-beewrap {
+  transform: rotate(-8deg);
+}
+
+.dsh-swarm-beebox.is-killed {
+  opacity: 0.4;
+  filter: grayscale(1);
+}
+
+.dsh-swarm-author-badge {
+  width: 22px;
+  height: 18px;
+  border-radius: 9999px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--dsw-alias-bg-layer-3);
+  border: 1px solid var(--dsw-alias-border-l2);
+  color: var(--dsw-alias-label-secondary);
+}
+
+.dsh-swarm-author-badge.is-user {
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent);
+  color: var(--dsw-alias-state-business-primary);
+}
+
+/* Relationship Graph View (Hive Map + Mention Graph + Replay Bar) */
+.dsh-swarm-graph-pane {
+  gap: 10px;
+}
+
+.dsh-swarm-graph-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dsh-swarm-graph-modes,
+.dsh-swarm-graph-tools {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+/* Hive Map */
+.dsh-swarm-hive-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dsh-swarm-hive-viewport {
+  width: 100%;
+  overflow: hidden;
+  border-radius: var(--dsw-radius-md);
+  border: 1px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-card-fill);
+  padding: 6px 4px;
+}
+
+.dsh-swarm-hive-viewport.is-zoomed {
+  overflow: auto;
+}
+
+.dsh-swarm-hive-stage {
+  position: relative;
+  margin: 0 auto;
+}
+
+.dsh-swarm-hive-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.dsh-swarm-hive-cell {
+  fill: var(--dsw-alias-bg-layer-1);
+  stroke: var(--dsw-alias-border-l2);
+  stroke-width: 1;
+  cursor: pointer;
+  transition: fill 140ms ease, stroke 140ms ease;
+}
+
+.dsh-swarm-hive-cell:hover {
+  fill: var(--dsw-alias-interactive-bg-hover);
+}
+
+.dsh-swarm-hive-cell.is-full {
+  fill: color-mix(in srgb, var(--dsw-alias-state-success-primary) 10%, var(--dsw-alias-bg-layer-1));
+}
+
+.dsh-swarm-hive-cell.is-busy {
+  fill: color-mix(in srgb, var(--dsw-alias-state-business-primary) 16%, var(--dsw-alias-bg-layer-1));
+}
+
+.dsh-swarm-hive-cell.is-warn {
+  fill: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 22%, var(--dsw-alias-bg-layer-1));
+}
+
+.dsh-swarm-hive-cell.is-bad {
+  fill: color-mix(in srgb, var(--dsw-alias-state-error-primary) 20%, var(--dsw-alias-bg-layer-1));
+}
+
+.dsh-swarm-hive-cell.is-selected {
+  fill: color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, var(--dsw-alias-bg-layer-1));
+}
+
+.dsh-swarm-hive-prog {
+  fill: none;
+  stroke: var(--dsw-alias-state-success-primary);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.dsh-swarm-hive-selring {
+  fill: none;
+  stroke: var(--dsw-alias-state-business-primary);
+  stroke-width: 2.2;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.dsh-swarm-hive-title {
+  fill: var(--dsw-alias-label-primary);
+  font: var(--dsw-font-xxxs-strong-11);
+  font-weight: 600;
+  text-anchor: middle;
+  pointer-events: none;
+}
+
+.dsh-swarm-hive-sub {
+  fill: var(--dsw-alias-label-tertiary);
+  font: var(--dsw-font-xxxs-11);
+  font-variant-numeric: tabular-nums;
+  text-anchor: middle;
+  pointer-events: none;
+}
+
+.dsh-swarm-hive-link {
+  fill: none;
+  pointer-events: none;
+}
+
+.dsh-swarm-hive-link.is-wait {
+  stroke: var(--dsw-alias-state-warn-primary);
+  stroke-width: 1.6;
+  stroke-dasharray: 4 4;
+  opacity: 0.72;
+  animation: dsh-swarm-hive-march 1s linear infinite;
+}
+
+.dsh-swarm-hive-link.is-beam {
+  stroke: var(--dsw-alias-state-business-primary);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  opacity: 0.75;
+}
+
+.dsh-swarm-hive-beam-dot {
+  fill: var(--dsw-alias-state-business-primary);
+  pointer-events: none;
+}
+
+.dsh-swarm-hive-arrow {
+  fill: var(--dsw-alias-state-warn-primary);
+  opacity: 0.75;
+  pointer-events: none;
+}
+
+@keyframes dsh-swarm-hive-march {
+  to { stroke-dashoffset: -8; }
+}
+
+.dsh-swarm-hive-bees {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.dsh-swarm-hive-bee {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 420ms cubic-bezier(0.3, 0.7, 0.2, 1), opacity 220ms ease;
+}
+
+.dsh-swarm-hive-bee.is-unborn {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.dsh-swarm-hive-bee.is-retired {
+  opacity: 0.36;
+}
+
+.dsh-swarm-hive-dot {
+  position: absolute;
+  right: -2px;
+  top: -2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  border: 2px solid var(--dsw-alias-card-fill);
+  display: none;
+}
+
+.dsh-swarm-hive-dot.is-wait,
+.dsh-swarm-hive-dot.is-needs {
+  display: block;
+  background: var(--dsw-alias-state-warn-primary);
+}
+
+.dsh-swarm-hive-dot.is-issue {
+  display: block;
+  background: var(--dsw-alias-state-error-primary);
+}
+
+.dsh-swarm-hive-dot.is-done {
+  display: block;
+  background: var(--dsw-alias-state-success-primary);
+}
+
+.dsh-swarm-hive-nm {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-top: 2px;
+  max-width: 60px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--dsw-font-xxxs-11);
+  color: var(--dsw-alias-label-secondary);
+  display: none;
+}
+
+.dsh-swarm-hive-bees.is-names .dsh-swarm-hive-bee .dsh-swarm-hive-nm {
+  display: block;
+}
+
+.dsh-swarm-graph-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  font: var(--dsw-font-xxxs-11);
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.dsh-swarm-graph-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.dsh-swarm-leg-line {
+  display: inline-block;
+  width: 16px;
+  height: 0;
+  border-top: 2px solid var(--dsw-alias-state-business-primary);
+}
+
+.dsh-swarm-leg-line.is-done {
+  border-top-color: var(--dsw-alias-state-success-primary);
+}
+
+.dsh-swarm-leg-line.is-wait {
+  border-top-style: dashed;
+  border-top-color: var(--dsw-alias-state-warn-primary);
+}
+
+.dsh-swarm-hive-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-card-fill);
+  border: 1px solid var(--dsw-alias-border-l2);
+}
+
+.dsh-swarm-hive-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* Mention Relationship Graph */
+.dsh-swarm-mention-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dsh-swarm-mention-svg {
+  width: 100%;
+  display: block;
+  border-radius: var(--dsw-radius-md);
+  border: 1px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-card-fill);
+  overflow: visible;
+}
+
+.dsh-swarm-g-edge {
+  fill: none;
+  stroke: var(--dsw-alias-border-l3);
+  transition: opacity 150ms ease, stroke 150ms ease;
+}
+
+.dsh-swarm-g-edge.is-via-all {
+  stroke-dasharray: 4 4;
+  opacity: 0.72;
+}
+
+.dsh-swarm-g-edge.is-past {
+  opacity: 0.28;
+}
+
+.dsh-swarm-g-edge.is-dim {
+  opacity: 0.2;
+}
+
+.dsh-swarm-g-edge.is-cur {
+  stroke: var(--dsw-alias-state-business-primary);
+  opacity: 1;
+}
+
+.dsh-swarm-g-arrowhead {
+  fill: var(--dsw-alias-label-tertiary);
+}
+
+.dsh-swarm-g-count {
+  fill: var(--dsw-alias-label-secondary);
+  font: var(--dsw-font-xxxs-strong-11);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.dsh-swarm-g-msg-dot {
+  fill: var(--dsw-alias-state-business-primary);
+  pointer-events: none;
+}
+
+.dsh-swarm-g-node {
+  cursor: pointer;
+  transition: opacity 150ms ease;
+}
+
+.dsh-swarm-g-node.is-inactive {
+  opacity: 0.35;
+}
+
+.dsh-swarm-g-node.is-killed {
+  opacity: 0.45;
+}
+
+.dsh-swarm-g-node-box {
+  fill: var(--dsw-alias-bg-layer-1);
+  stroke: var(--dsw-alias-border-l2);
+  stroke-width: 1.2;
+}
+
+.dsh-swarm-g-node:hover .dsh-swarm-g-node-box,
+.dsh-swarm-g-node.is-focused .dsh-swarm-g-node-box,
+.dsh-swarm-g-node.is-hot .dsh-swarm-g-node-box {
+  stroke: var(--dsw-alias-state-business-primary);
+  stroke-width: 1.8;
+}
+
+.dsh-swarm-g-ring {
+  fill: none;
+  stroke: var(--dsw-alias-state-warn-primary);
+  stroke-width: 1.4;
+  stroke-dasharray: 3 3;
+}
+
+.dsh-swarm-g-status {
+  fill: var(--dsw-alias-state-idle-primary);
+}
+
+.dsh-swarm-g-status.is-working {
+  fill: var(--dsw-alias-state-success-primary);
+}
+
+.dsh-swarm-g-status.is-waiting {
+  fill: var(--dsw-alias-state-warn-primary);
+}
+
+.dsh-swarm-g-status.is-killed {
+  fill: var(--dsw-alias-state-error-primary);
+}
+
+.dsh-swarm-g-label {
+  fill: var(--dsw-alias-label-primary);
+  font: var(--dsw-font-xxs-strong-12);
+}
+
+.dsh-swarm-g-bcast rect {
+  fill: var(--dsw-alias-state-business-primary);
+}
+
+.dsh-swarm-g-bcast text {
+  fill: var(--dsw-alias-label-on-color);
+  font: var(--dsw-font-xxxs-strong-11);
+}
+
+/* Shared Graph Replay Bar */
+.dsh-swarm-replay {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-card-fill);
+  border: 1px solid var(--dsw-alias-border-l2);
+}
+
+.dsh-swarm-replay-controls {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.dsh-swarm-replay-slider {
+  flex: 1 1 auto;
+  min-width: 60px;
+  accent-color: var(--dsw-alias-state-business-primary);
+  cursor: pointer;
+}
+
+.dsh-swarm-replay-meta {
+  font: var(--dsw-font-xxxs-11);
+  color: var(--dsw-alias-label-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.dsh-swarm-replay-caption {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--dsw-alias-border-l1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dsh-swarm-beebox.is-working:not(.is-landed) .dsh-swarm-beewrap,
+  .dsh-swarm-beebox.is-working:not(.is-landed) .dsh-swarm-bee-svg.is-frame-1,
+  .dsh-swarm-hive-link.is-wait,
+  .dsh-swarm-hive-bee {
+    animation: none;
+    transition: none;
+  }
 }
 `
 
