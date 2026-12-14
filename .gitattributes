@@ -1,0 +1,12 @@
+# Keep source and generated artifacts identical across platforms and checkouts.
+# Build outputs embed source text (sourcemap sourcesContent), so line endings
+# must not drift or `npm run check:client` fails on a clean clone.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.ico binary
+*.zip binary

@@ -124,6 +124,15 @@ async function compileClient() {
       return idx >= 0 ? normalized.slice(idx) : normalized
     })
   }
+  // Normalize the embedded source text to LF so the artifact never depends on the
+  // line endings of the working tree (autocrlf / editor settings). Without this a
+  // CRLF checkout emits a different client.js.map than an LF checkout, and
+  // `--check` then fails on an otherwise identical commit.
+  if (Array.isArray(mapObj.sourcesContent)) {
+    mapObj.sourcesContent = mapObj.sourcesContent.map((text) =>
+      typeof text === 'string' ? text.replace(/\r\n/g, '\n') : text,
+    )
+  }
 
   return {
     js: normalizeLf(rawJs).trimEnd() + '\n',
