@@ -123,9 +123,13 @@ export function diagnoseStall(state, recentPosts = [], options = {}) {
   const posts = Array.isArray(recentPosts)
     ? [...recentPosts].sort((a, b) => (a.seq || 0) - (b.seq || 0))
     : [];
+  // Ignore @system self-generated notices ([stall], [error] settled) so watchdog alerts
+  // and repeated error settlements never feed back into a new stall signature forever.
+  const nonSystemPosts = posts.filter((p) => p && p.author !== 'system');
   const headSeq = state.latestSeq ?? (posts.length > 0 ? posts[posts.length - 1].seq : 0);
+  const stableSeq = nonSystemPosts.length > 0 ? (nonSystemPosts[nonSystemPosts.length - 1].seq ?? 0) : 0;
   const statesDigest = liveNonMonitor
-    .map((m) => `${m.name}:${m.state}:${m.parkedSince ?? ''}:${m.lastPostSeq ?? ''}:${m.lastSettledSeq ?? ''}:${m.lastStopReason ?? ''}`)
+    .map((m) => `${m.name}:${m.state}:${m.parkedSince ?? ''}:${m.lastPostSeq ?? ''}:${m.lastStopReason ?? ''}`)
     .sort()
     .join(',');
 
@@ -133,8 +137,8 @@ export function diagnoseStall(state, recentPosts = [], options = {}) {
   //    Skip workers that already settled cleanly (`lastStopReason === 'completed'`)
   //    at or after the mention's seq/timestamp so finished workers are never re-poked.
   const workers = liveNonMonitor.filter((m) => m.name !== 'coordinator');
-  for (let i = posts.length - 1; i >= 0; i -= 1) {
-    const post = posts[i];
+  for (let i = nonSystemPosts.length - 1; i >= 0; i -= 1) {
+    const post = nonSystemPosts[i];
     for (const member of workers) {
       if (post.author === member.name) continue;
       if (post.seq <= (member.lastPostSeq ?? 0)) continue;
@@ -157,7 +161,7 @@ export function diagnoseStall(state, recentPosts = [], options = {}) {
         target: member.name,
         seq: post.seq,
         message: `@${member.name} [stall] #${post.seq} is for you; you are currently ${member.state} and have not posted since #${post.seq}.`,
-        signature: `${headSeq}|${kind}|${member.name}|${post.seq}|${statesDigest}`,
+        signature: `${kind}|${member.name}|${post.seq}|${statesDigest}`,
       };
     }
   }
@@ -167,7 +171,7 @@ export function diagnoseStall(state, recentPosts = [], options = {}) {
   if (coordinator && coordinator.state !== 'killed') {
     const coordRead = coordinator.lastReadSeq ?? 0;
     const coordPost = coordinator.lastPostSeq ?? 0;
-    const missedPosts = posts.filter((p) => (
+    const missedPosts = nonSystemPosts.filter((p) => (
       p.author !== 'coordinator'
       && (p.seq > coordRead || (p.seq > coordPost && !postMentionsMember(p, coordinator, state)))
     ));
@@ -182,7 +186,7 @@ export function diagnoseStall(state, recentPosts = [], options = {}) {
         target: 'coordinator',
         seq: missedPosts[missedPosts.length - 1].seq,
         message: `@coordinator [stall] ${seqList} went unread or unaddressed; all live members are ${liveNonMonitor.map((m) => `${m.name}=${m.state}`).join(', ')}.`,
-        signature: `${headSeq}|${kind}|coordinator|${missedPosts[missedPosts.length - 1].seq}|${statesDigest}`,
+        signature: `${kind}|coordinator|${missedPosts[missedPosts.length - 1].seq}|${statesDigest}`,
       };
     }
   }
@@ -199,7 +203,7 @@ export function diagnoseStall(state, recentPosts = [], options = {}) {
     target: 'coordinator',
     seq: headSeq,
     message: `@coordinator [stall] Swarm stalled at #${headSeq}: ${summary}.`,
-    signature: `${headSeq}|${kind}|coordinator|${headSeq}|${statesDigest}`,
+    signature: `${kind}|coordinator|${stableSeq}|${statesDigest}`,
   };
 }
 

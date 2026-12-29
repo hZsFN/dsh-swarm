@@ -446,3 +446,63 @@ test('D2 regression: SwarmStore activity/settlement fields and watchdog quiet-wi
     await fs.rm(dir, { recursive: true, force: true })
   }
 })
+
+test('StallWatchdog caps alerts at 3 even when @system posts advance latestSeq and error settlements repeat', async () => {
+  const dir = await makeTempDir()
+  try {
+    const store = new SwarmStore(dir)
+    const state = store.createInitialState({ rootSessionId: 'root-loop', title: 'Loop Guard', baseCwd: dir })
+    state.active = true
+    state.latestSeq = 10
+    state.members.coordinator.state = 'waiting'
+    state.members.coordinator.lastReadSeq = 10
+    state.members.coordinator.lastPostSeq = 10
+    state.members.audit = {
+      name: 'audit',
+      role: 'worker',
+      state: 'stopped',
+      lastReadSeq: 9,
+      lastPostSeq: 8,
+      lastSettledSeq: 10,
+      lastStopReason: 'error',
+      lastActivityAt: '2026-12-29T01:00:00.000Z',
+      lastSettledAt: '2026-12-29T01:00:00.000Z',
+      channels: ['main'],
+    }
+    const posts = [
+      { seq: 10, author: 'coordinator', mentions: ['audit'], text: '@audit please review', ts: '2026-12-29T01:00:00.000Z' },
+    ]
+    const alerts = []
+    const wd = new StallWatchdog({
+      getActiveSwarms: () => [{ state, recentPosts: posts }],
+      onAlert: async (_s, diag) => {
+        alerts.push(diag)
+        // Simulate real runtime side effects: watchdog [stall] post + worker 429 [error] settlement post
+        const stallSeq = state.latestSeq + 1
+        posts.push({ seq: stallSeq, author: 'system', mentions: ['audit'], text: diag.message, ts: '2026-12-29T02:00:00.000Z' })
+        const errSeq = stallSeq + 1
+        posts.push({ seq: errSeq, author: 'system', mentions: ['coordinator'], text: '@coordinator [error] Worker @audit settled with stopReason="error"', ts: '2026-12-29T02:00:01.000Z' })
+        state.latestSeq = errSeq
+        state.members.audit.lastSettledSeq = stallSeq
+      },
+      minQuietMs: 0,
+    })
+
+    for (let i = 0; i < 15; i += 1) {
+      await wd.checkOnce()
+    }
+    assert.equal(alerts.length, 3, 'system stall/error posts must not defeat dedup cap')
+    assert.equal(alerts[0].target, 'audit')
+    assert.equal(alerts[0].seq, 10)
+
+    // A genuine new non-system mention MUST reset dedup and trigger a fresh alert
+    const freshSeq = state.latestSeq + 1
+    posts.push({ seq: freshSeq, author: 'coordinator', mentions: ['audit'], text: '@audit retry after quota reset', ts: '2026-12-29T06:00:00.000Z' })
+    state.latestSeq = freshSeq
+    await wd.checkOnce()
+    assert.equal(alerts.length, 4, 'real non-system post should trigger a new stall cycle')
+    assert.equal(alerts[3].seq, freshSeq)
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true })
+  }
+})
