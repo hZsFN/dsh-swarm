@@ -232,6 +232,8 @@ export class SwarmService extends Service {
   _locks = new Map();
   _epochState = new Map();
   _activeSenders = new Map();
+  _coordQueues = new Map();
+  _systemNoticeRate = new Map();
   _sseClients = new Set();
   _fallbackDisposers = [];
   _lifecycle = new AbortController();
@@ -261,7 +263,9 @@ export class SwarmService extends Service {
       getActiveSwarms: () => [...this.swarms.values()].filter((s) => s && s.active && !s.done),
       getRecentPosts: (state) => this.store.readPosts(state.rootSessionId, { limit: 100 }),
       onAlert: async (state, diagnosis) => {
-        await this._postSystemNotice(state, diagnosis.message, 'main', 'stall');
+        await this._postSystemNotice(state, diagnosis.message, 'main', 'stall', {
+          dedupKey: diagnosis.kind || 'stall',
+        });
       },
       onWakeMonitor: async (state, monitorMember, diagnosis) => {
         const wakePost = {
@@ -316,6 +320,10 @@ export class SwarmService extends Service {
 
     registerEffect(() => () => {
       this._lifecycle.abort(new SwarmError('SwarmService disposed.', SWARM_ERROR_CODES.SWARM_NOT_ACTIVE));
+      for (const rootId of [...this._coordQueues.keys()]) {
+        this._clearCoordinatorQueue(rootId);
+      }
+      this._systemNoticeRate.clear();
       for (const client of [...this._sseClients]) {
         this.unregisterSseClient(client);
       }
@@ -583,6 +591,7 @@ export class SwarmService extends Service {
         if (member.state === 'working') {
           member.state = 'waiting';
         }
+        this._flushCoordinatorQueue(swarm.rootSessionId);
       } else if (member.state === 'waiting' || epoch.parkedThisTurn) {
         if (member.state !== 'waiting') {
           member.state = 'waiting';
@@ -687,7 +696,10 @@ export class SwarmService extends Service {
         const detail = safeDiagnostic ? `: ${safeDiagnostic.slice(0, 240)}` : '';
         const notice = `@${targetParent} [error] Worker \`@${member.name}\` settled with stopReason="${stopReason}" without posting${detail}.`;
         try {
-          await this._postSystemNotice(swarm, notice, member.channels?.[0] || 'main', 'error');
+          await this._postSystemNotice(swarm, notice, member.channels?.[0] || 'main', 'error', {
+            dedupKey: member.name,
+            skipWakeup: !this.config.notifyCoordinatorOnWorkerError,
+          });
         } catch {
           // Avoid crashing on settlement observer if swarm stopped concurrently.
         }
@@ -770,15 +782,175 @@ export class SwarmService extends Service {
     this._broadcastStateChange(swarm);
   }
 
-  async _postSystemNotice(swarm, body, channel = 'main', kind = 'system') {
+  _coordQueueFor(rootSessionId) {
+    let q = this._coordQueues.get(rootSessionId);
+    if (!q) {
+      q = { items: [], timer: null };
+      this._coordQueues.set(rootSessionId, q);
+    }
+    return q;
+  }
+
+  _clearCoordinatorQueue(rootSessionId) {
+    const q = this._coordQueues.get(rootSessionId);
+    if (!q) return;
+    if (q.timer) {
+      clearTimeout(q.timer);
+      q.timer = null;
+    }
+    q.items = [];
+    this._coordQueues.delete(rootSessionId);
+  }
+
+  _clearSystemNoticeRateFor(rootSessionId) {
+    const prefix = `${rootSessionId}:`;
+    for (const key of [...this._systemNoticeRate.keys()]) {
+      if (key.startsWith(prefix)) {
+        this._systemNoticeRate.delete(key);
+      }
+    }
+  }
+
+  _formatCoordinatorWakeText(posts) {
+    if (posts.length === 1) {
+      const post = posts[0];
+      return [
+        `[Swarm #${post.seq} | #${post.channel || 'main'} | from @${post.author}]`,
+        post.body,
+        '',
+        `Use read_board({ since: ${Math.max(0, (post.seq || 1) - 1)} }) if you need surrounding context.`,
+      ].join('\n');
+    }
+    const firstSeq = posts[0].seq || 1;
+    const lastSeq = posts[posts.length - 1].seq || firstSeq;
+    const entries = posts.map((post) => (
+      `#${post.seq} [#${post.channel || 'main'} | @${post.author}]:\n${post.body}`
+    ));
+    return [
+      `[Swarm batch: ${posts.length} updates | #${firstSeq}–#${lastSeq}]`,
+      '',
+      entries.join('\n\n---\n\n'),
+      '',
+      `Use read_board({ since: ${Math.max(0, firstSeq - 1)} }) if you need surrounding context.`,
+    ].join('\n');
+  }
+
+  _deliverToCoordinator(coordAgent, wakeText) {
+    const content = [{ type: 'text', text: wakeText }];
+    const msg = createUserMessage({
+      content,
+      source: { kind: 'dsh-swarm', form: 'relay' },
+    });
+    if (coordAgent.status === 'idle' && typeof coordAgent.followup === 'function') {
+      coordAgent.followup(msg);
+      return true;
+    }
+    if (this.config.steerCoordinatorWhenWorking && typeof coordAgent.steer === 'function') {
+      coordAgent.steer(msg);
+      return true;
+    }
+    if (coordAgent.status !== 'running' && typeof coordAgent.followup === 'function') {
+      coordAgent.followup(msg);
+      return true;
+    }
+    return false;
+  }
+
+  _flushCoordinatorQueue(rootSessionId) {
+    const q = this._coordQueues.get(rootSessionId);
+    if (!q) return false;
+    if (q.timer) {
+      clearTimeout(q.timer);
+      q.timer = null;
+    }
+    if (q.items.length === 0) return false;
+
+    const swarm = this.swarms.get(rootSessionId);
+    const coordinator = swarm?.members?.coordinator;
+    if (!swarm || !swarm.active || !coordinator || coordinator.state === 'killed') {
+      this._clearCoordinatorQueue(rootSessionId);
+      return false;
+    }
+
+    const coordAgent = this.ctx?.agents?.get?.(coordinator.sessionId);
+    if (!coordAgent) return false;
+    if (coordAgent.status === 'running' && !this.config.steerCoordinatorWhenWorking) {
+      return false;
+    }
+
+    const readSeq = coordinator.lastReadSeq ?? 0;
+    const pending = q.items
+      .filter((p) => !Number.isInteger(p?.seq) || p.seq > readSeq)
+      .sort((a, b) => (a.seq || 0) - (b.seq || 0));
+    q.items = [];
+
+    if (pending.length === 0) return false;
+    const wakeText = this._formatCoordinatorWakeText(pending);
+    return this._deliverToCoordinator(coordAgent, wakeText);
+  }
+
+  _enqueueCoordinatorNotification(targetMember, post, state) {
+    const q = this._coordQueueFor(state.rootSessionId);
+    const seq = post?.seq;
+    const existingIdx = Number.isInteger(seq) ? q.items.findIndex((p) => p.seq === seq) : -1;
+    if (existingIdx >= 0) {
+      q.items[existingIdx] = post;
+    } else {
+      q.items.push(post);
+    }
+
+    const coordAgent = this.ctx?.agents?.get?.(targetMember.sessionId);
+    if (!coordAgent) return;
+
+    const isBusy = coordAgent.status === 'running';
+    if (isBusy && !this.config.steerCoordinatorWhenWorking) {
+      // Wait for idle transition instead of interrupting coordinator mid-turn with steer().
+      return;
+    }
+
+    const windowMs = Number(this.config.coordinatorBatchWindowMs) || 0;
+    if (windowMs <= 0 || post?.kind === 'closing') {
+      this._flushCoordinatorQueue(state.rootSessionId);
+      return;
+    }
+
+    if (!q.timer) {
+      q.timer = setTimeout(() => {
+        q.timer = null;
+        this._flushCoordinatorQueue(state.rootSessionId);
+      }, windowMs);
+      q.timer.unref?.();
+    }
+  }
+
+  async _postSystemNotice(swarm, body, channel = 'main', kind = 'system', options = {}) {
+    const { skipWakeup = false, dedupKey = '' } = options || {};
+    let finalBody = body;
+    if (kind === 'error' || kind === 'stall') {
+      const cooldownSec = Number(this.config.systemNoticeCooldownSec) || 0;
+      if (cooldownSec > 0) {
+        const key = `${swarm.rootSessionId}:${kind}:${dedupKey || 'default'}`;
+        const now = Date.now();
+        const prev = this._systemNoticeRate.get(key);
+        if (prev && now - prev.lastAt < cooldownSec * 1000) {
+          prev.suppressedCount += 1;
+          return null;
+        }
+        if (prev?.suppressedCount > 0) {
+          finalBody = `[suppressed ${prev.suppressedCount} similar notice(s)] ${body}`;
+        }
+        this._systemNoticeRate.set(key, { lastAt: now, suppressedCount: 0 });
+      }
+    }
     return this._withSwarmLock(swarm.rootSessionId, async () => {
       if (!swarm.active) return null;
       const targetChannel = swarm.channels?.[channel] && !swarm.channels[channel].archived ? channel : 'main';
       return this.boardRouter.post({
         state: swarm,
         author: 'system',
-        body,
+        body: finalBody,
         channel: targetChannel,
+        skipWakeup,
         kind,
       });
     });
@@ -811,21 +983,25 @@ export class SwarmService extends Service {
       if (targetMember.role === 'coordinator') {
         const coordAgent = this.ctx?.agents?.get?.(targetMember.sessionId);
         if (!coordAgent) return;
-        if (senderAgent && senderAgent.id !== coordAgent.id && typeof this.ctx?.subagents?.sendMessage === 'function') {
-          await this.ctx.subagents.sendMessage(senderAgent, coordAgent.id, content, { signal });
+        if (this.config.steerCoordinatorWhenWorking && (Number(this.config.coordinatorBatchWindowMs) || 0) === 0) {
+          if (senderAgent && senderAgent.id !== coordAgent.id && typeof this.ctx?.subagents?.sendMessage === 'function') {
+            await this.ctx.subagents.sendMessage(senderAgent, coordAgent.id, content, { signal });
+            return;
+          }
+          const msg = createUserMessage({
+            content,
+            source: { kind: 'dsh-swarm', form: 'relay' },
+          });
+          if (coordAgent.status === 'idle' && typeof coordAgent.followup === 'function') {
+            coordAgent.followup(msg);
+          } else if (typeof coordAgent.steer === 'function') {
+            coordAgent.steer(msg);
+          } else if (typeof coordAgent.followup === 'function') {
+            coordAgent.followup(msg);
+          }
           return;
         }
-        const msg = createUserMessage({
-          content,
-          source: { kind: 'dsh-swarm', form: 'relay' },
-        });
-        if (coordAgent.status === 'idle' && typeof coordAgent.followup === 'function') {
-          coordAgent.followup(msg);
-        } else if (typeof coordAgent.steer === 'function') {
-          coordAgent.steer(msg);
-        } else if (typeof coordAgent.followup === 'function') {
-          coordAgent.followup(msg);
-        }
+        this._enqueueCoordinatorNotification(targetMember, post, state);
         return;
       }
 
@@ -1070,6 +1246,8 @@ export class SwarmService extends Service {
       }
 
       swarm.active = false;
+      this._clearCoordinatorQueue(swarm.rootSessionId);
+      this._clearSystemNoticeRateFor(swarm.rootSessionId);
       await this.store.saveState(swarm);
       this._broadcastStateChange(swarm);
 

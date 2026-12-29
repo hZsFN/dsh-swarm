@@ -11,6 +11,10 @@ export const DEFAULT_CONFIG = Object.freeze({
   autoStallWatchdog: true,
   maxBoardEntriesPerRead: 50,
   allowNonGitWorkspaceCopy: true,
+  steerCoordinatorWhenWorking: false,
+  coordinatorBatchWindowMs: 4000,
+  systemNoticeCooldownSec: 120,
+  notifyCoordinatorOnWorkerError: true,
 });
 
 const FIELD_SPECS = [
@@ -80,6 +84,36 @@ const FIELD_SPECS = [
     default: DEFAULT_CONFIG.allowNonGitWorkspaceCopy,
     description: 'Allow directory copy fallback when share/branch workspace mode is used outside a git repository.',
   },
+  {
+    key: 'steerCoordinatorWhenWorking',
+    type: 'boolean',
+    default: DEFAULT_CONFIG.steerCoordinatorWhenWorking,
+    description: 'Allow mid-turn steer() injections into the coordinator while it is running (false queues and flushes once idle).',
+  },
+  {
+    key: 'coordinatorBatchWindowMs',
+    type: 'number',
+    min: 0,
+    max: 60000,
+    integer: true,
+    default: DEFAULT_CONFIG.coordinatorBatchWindowMs,
+    description: 'Short window in milliseconds to coalesce multiple @coordinator progress posts into one digest wakeup.',
+  },
+  {
+    key: 'systemNoticeCooldownSec',
+    type: 'number',
+    min: 0,
+    max: 3600,
+    integer: true,
+    default: DEFAULT_CONFIG.systemNoticeCooldownSec,
+    description: 'Cooldown window in seconds for rate-limiting repeated @system [error] and [stall] notices (0 disables throttling).',
+  },
+  {
+    key: 'notifyCoordinatorOnWorkerError',
+    type: 'boolean',
+    default: DEFAULT_CONFIG.notifyCoordinatorOnWorkerError,
+    description: 'Wake the coordinator when a worker settles with error/max-tokens/refusal without posting (false logs to board silently).',
+  },
 ];
 
 let Schema = null;
@@ -143,6 +177,10 @@ function buildConfigSchema() {
       autoStallWatchdog: Schema.boolean().default(DEFAULT_CONFIG.autoStallWatchdog).description(FIELD_SPECS[6].description),
       maxBoardEntriesPerRead: Schema.number().min(10).max(200).step(1).default(DEFAULT_CONFIG.maxBoardEntriesPerRead).description(FIELD_SPECS[7].description),
       allowNonGitWorkspaceCopy: Schema.boolean().default(DEFAULT_CONFIG.allowNonGitWorkspaceCopy).description(FIELD_SPECS[8].description),
+      steerCoordinatorWhenWorking: Schema.boolean().default(DEFAULT_CONFIG.steerCoordinatorWhenWorking).description(FIELD_SPECS[9].description),
+      coordinatorBatchWindowMs: Schema.number().min(0).max(60000).step(1).default(DEFAULT_CONFIG.coordinatorBatchWindowMs).description(FIELD_SPECS[10].description),
+      systemNoticeCooldownSec: Schema.number().min(0).max(3600).step(1).default(DEFAULT_CONFIG.systemNoticeCooldownSec).description(FIELD_SPECS[11].description),
+      notifyCoordinatorOnWorkerError: Schema.boolean().default(DEFAULT_CONFIG.notifyCoordinatorOnWorkerError).description(FIELD_SPECS[12].description),
     });
   }
 

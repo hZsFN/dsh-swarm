@@ -758,3 +758,91 @@ test('D1 + D2 regression: external-bridge worker closing output auto-bridges to 
     await fs.rm(dataDir, { recursive: true, force: true })
   }
 })
+
+test('Coordinator quiet delivery: no mid-turn steer, idle digest batching, read-skip, and system notice cooldown/switch', async () => {
+  const baseCwd = await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-swarm-quiet-cwd-'))
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-swarm-quiet-data-'))
+  const ctx = createMockContext(baseCwd)
+  const rootAgent = createMockAgent('root-q', { cwd: baseCwd })
+  ctx._agents.set(rootAgent.id, rootAgent)
+
+  const service = new SwarmService(ctx, {
+    dataDir,
+    autoStallWatchdog: false,
+    steerCoordinatorWhenWorking: false,
+    coordinatorBatchWindowMs: 40,
+    systemNoticeCooldownSec: 60,
+    notifyCoordinatorOnWorkerError: true,
+  })
+  const initSym = Object.getOwnPropertySymbols(SwarmService.prototype).find((s) => s.description === 'cordis.init')
+    || Symbol.for('cordis.init')
+  await service[initSym]()
+
+  try {
+    const swarmTool = ctx._tools.get('swarm')
+    const postTool = ctx._tools.get('post_message')
+    const readTool = ctx._tools.get('read_board')
+    const execFor = (agent) => ({ agent, signal: new AbortController().signal, concludeTurn: () => {} })
+
+    await service.startSwarm(rootAgent, { task: 'quiet delivery test' })
+    await swarmTool.execute({ action: 'add', name: 'w1', brief: 'worker 1' }, execFor(rootAgent))
+    await swarmTool.execute({ action: 'add', name: 'w2', brief: 'worker 2' }, execFor(rootAgent))
+
+    const w1Agent = ctx._agents.get(ctx._activations[0].childId)
+    const w2Agent = ctx._agents.get(ctx._activations[1].childId)
+
+    // 1. Coordinator is running -> worker posts must NOT call steer() or followup() mid-turn
+    rootAgent.status = 'running'
+    const followupsBeforeBusy = rootAgent._followups.length
+    const steersBeforeBusy = rootAgent._steers.length
+    const p1 = await postTool.execute({ text: '@coordinator progress one' }, execFor(w1Agent))
+    await postTool.execute({ text: '@coordinator progress two' }, execFor(w2Agent))
+    await new Promise((r) => setTimeout(r, 70))
+    assert.equal(rootAgent._steers.length, steersBeforeBusy, 'must not steer running coordinator')
+    assert.equal(rootAgent._followups.length, followupsBeforeBusy, 'must queue while coordinator is running')
+
+    // Read only p1 while busy -> only p2 should flush once coordinator becomes idle
+    await readTool.execute({ since: Math.max(0, p1.seq - 1), limit: 1 }, execFor(rootAgent))
+    rootAgent.status = 'idle'
+    ctx.emit('agent/status', { agent: rootAgent, status: 'idle' })
+    assert.equal(rootAgent._followups.length, followupsBeforeBusy + 1, 'must flush remaining unread post once on idle')
+    assert.match(rootAgent._followups[followupsBeforeBusy].content[0].text, /progress two/)
+    assert.doesNotMatch(rootAgent._followups[followupsBeforeBusy].content[0].text, /progress one/)
+
+    // 2. While idle, two @coordinator posts within batch window coalesce into ONE digest wakeup
+    const followupsBeforeBatch = rootAgent._followups.length
+    await postTool.execute({ text: '@coordinator idle update A' }, execFor(w1Agent))
+    await postTool.execute({ text: '@coordinator idle update B' }, execFor(w2Agent))
+    assert.equal(rootAgent._followups.length, followupsBeforeBatch, 'should wait for batch window while idle')
+    await new Promise((r) => setTimeout(r, 80))
+    assert.equal(rootAgent._followups.length, followupsBeforeBatch + 1, 'must coalesce into one batched digest')
+    const digestText = rootAgent._followups[followupsBeforeBatch].content[0].text
+    assert.match(digestText, /Swarm batch: 2 updates/)
+    assert.match(digestText, /idle update A/)
+    assert.match(digestText, /idle update B/)
+
+    // 3. System [error] notice cooldown suppresses duplicate notices within window
+    const swarm = service.swarms.get('root-q')
+    const n1 = await service._postSystemNotice(swarm, '@coordinator [error] first', 'main', 'error', { dedupKey: 'w1' })
+    const n2 = await service._postSystemNotice(swarm, '@coordinator [error] second', 'main', 'error', { dedupKey: 'w1' })
+    assert.ok(n1?.post, 'first error notice must post')
+    assert.equal(n2, null, 'duplicate error notice within cooldown must be suppressed')
+
+    // 4. notifyCoordinatorOnWorkerError=false posts silently (no coordinator wakeup)
+    service.config.notifyCoordinatorOnWorkerError = false
+    service.config.systemNoticeCooldownSec = 0
+    await new Promise((r) => setTimeout(r, 80))
+    const followupsBeforeSilent = rootAgent._followups.length
+    const silent = await service._postSystemNotice(swarm, '@coordinator [error] silent', 'main', 'error', {
+      dedupKey: 'w2',
+      skipWakeup: !service.config.notifyCoordinatorOnWorkerError,
+    })
+    assert.ok(silent?.post, 'silent error notice should still be recorded on board')
+    await new Promise((r) => setTimeout(r, 80))
+    assert.equal(rootAgent._followups.length, followupsBeforeSilent, 'silent error notice must not wake coordinator')
+  } finally {
+    ctx.disposeAll()
+    await fs.rm(baseCwd, { recursive: true, force: true })
+    await fs.rm(dataDir, { recursive: true, force: true })
+  }
+})

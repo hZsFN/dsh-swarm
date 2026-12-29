@@ -1,6 +1,6 @@
 {
   "name": "@hzs1/dsh-swarm",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Multi-agent Swarm orchestration for DeepSeek Harness with shared message board, isolated git worktrees, model hot-switching, stall watchdog, and web overview panel.",
   "license": "MIT",
   "repository": {
